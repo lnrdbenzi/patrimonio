@@ -14,7 +14,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=1.19.1">
+<link rel="stylesheet" href="style.css?v=1.20.0">
 <script>try{var c=JSON.parse(localStorage.getItem('patrimonio_app_v1'));if(c&&c.D&&c.D.tema)document.documentElement.dataset.tema=c.D.tema;}catch(e){}</script>
 </head>
 <body>
@@ -96,6 +96,10 @@
 
   <!-- MESI -->
   <section class="tab" id="tab-mesi">
+    <div class="seg" role="group" aria-label="Vista dei mesi">
+      <button data-act="mesiVista" data-v="prev" data-t="bPrev">Previsione</button><button data-act="mesiVista" data-v="cons" data-t="bCons">Consuntivo</button>
+    </div>
+    <div id="vistaPrev">
     <div class="legend chips">
       <span class="tag t1">Serve la carta</span>
       <span class="tag t2">Riserva</span>
@@ -104,6 +108,10 @@
     </div>
     <div id="mesi"></div>
     <p class="note">"Sposto su carta": parte delle spese ordinarie del mese che paghi con la carta, quindi escono il mese dopo. Se il conto va a zero la carta copre da sola fino al plafond, poi la riserva, poi gli investimenti.</p>
+    </div>
+    <div id="vistaCons" class="hidden">
+      <div id="storico"></div>
+    </div>
   </section>
 
   <!-- MOVIMENTI -->
@@ -175,10 +183,6 @@
       <div class="totale"><span>Patrimonio totale</span><b id="totConti"></b></div>
     </div>
 
-    <div class="card">
-      <h2>Storico mensile</h2>
-      <div id="storico"></div>
-    </div>
   </section>
 
   <!-- ALTRO -->
@@ -289,8 +293,8 @@
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <noscript><p style="padding:20px">Serve JavaScript.</p></noscript>
-<script src="config.js?v=1.19.1"></script>
-<script src="vendor/supabase.js?v=1.19.1"></script>
-<script src="app.js?v=1.19.1"></script>
+<script src="config.js?v=1.20.0"></script>
+<script src="vendor/supabase.js?v=1.20.0"></script>
+<script src="app.js?v=1.20.0"></script>
 </body>
 </html>

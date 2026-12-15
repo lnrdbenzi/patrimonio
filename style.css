@@ -501,3 +501,16 @@ html .tgrp .trate input, html[data-tema] .tgrp .trate input{width:64px;min-heigh
   html .tgrp .trate input, html[data-tema] .tgrp .trate input{width:50px}
   .tgrp .cmeta .x{width:32px}
 }
+
+/* consuntivo */
+#tab-mesi > .seg{margin:0 0 16px}
+.ctab-w{overflow-x:auto;margin:0 0 18px;-webkit-overflow-scrolling:touch}
+.ctab{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:lining-nums tabular-nums}
+.ctab th,.ctab td{padding:7px 3px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:top}
+.ctab thead th{font-size:11px;color:var(--dim);font-weight:500;vertical-align:bottom;white-space:normal;line-height:1.2}
+.ctab small{display:block;font-size:10.5px;color:var(--dim);font-weight:400}
+.ctab tbody th{text-align:left;font-weight:600;padding-left:0}
+.ctab tr.media th,.ctab tr.media td{border-top:2px solid var(--line2);border-bottom:0;font-weight:600}
+.ctab td.pos{color:var(--tot)} .ctab td.neg{color:var(--bad)}
+.sto .tiro{color:var(--txt)} .sto .tiro.acc span{color:var(--op)}
+html .cnota, html[data-tema] .cnota{width:100%;margin-top:8px;font-size:13px;min-height:44px;resize:vertical;font-family:var(--font)}

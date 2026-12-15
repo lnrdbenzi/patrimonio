@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.19.1';
+const APP_VERSION = '1.20.0';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -147,7 +147,8 @@ const LESSICO = {
     kOp:'Operativo oggi', kRis:'Riserva oggi', kMin:'Fine mese più bassa', kRisA:'Riserva a',
     vOk:'La riserva resta intatta', vCarta:'La carta copre', vA1:'Alert 1', vA2:'Alert 2', vBust:'Vai sotto zero',
     bT:'Aggiorna i saldi di', bP:'Scrivi quanto hai sui conti oggi. Da qui calcolo quanto hai speso davvero il mese scorso e correggo il ritmo.',
-    bBtn:'Aggiorna saldi', sOk:'Salvato', sSave:'Salvo…', tSaldi:'Saldi confermati', bSpesa:'− Spesa di oggi', nuova:'Nuova voce: scrivi descrizione e importo', seiQui:'sei qui'
+    bBtn:'Aggiorna saldi', sOk:'Salvato', sSave:'Salvo…', tSaldi:'Saldi confermati', bSpesa:'− Spesa di oggi', nuova:'Nuova voce: scrivi descrizione e importo', seiQui:'sei qui',
+    bPrev:'Previsione', bCons:'Consuntivo'
   },
   claudio: {
     hAnd:'Come va, mese per mese', hMese:'Uno sguardo dentro il mese', hInv:'I tuoi investimenti',
@@ -162,14 +163,15 @@ const LESSICO = {
     kOp:'Erario vivo', kRis:'Tesoro serbato', kMin:"L'abisso del mese", kRisA:'Il tesoro a',
     vOk:'Il tesoro serbato permane intatto, saldo come travertino', vCarta:'Il credito sorregge', vA1:'Primo presagio', vA2:'Secondo presagio', vBust:'Precipiti oltre lo zero',
     bT:'Rendi conto degli erari di', bP:'Scolpisci i saldi del giorno: misurerò il vero dispendio della luna trascorsa e ne correggerò il passo.',
-    bBtn:'Scolpisci i saldi', sOk:'Inciso', sSave:'Incido…', tSaldi:'Saldi scolpiti nella pietra', bSpesa:'− Dispendio odierno', nuova:'Nuovo dispendio: nominalo e pesalo', seiQui:'voi siete qui'
+    bBtn:'Scolpisci i saldi', sOk:'Inciso', sSave:'Incido…', tSaldi:'Saldi scolpiti nella pietra', bSpesa:'− Dispendio odierno', nuova:'Nuovo dispendio: nominalo e pesalo', seiQui:'voi siete qui',
+    bPrev:'Gli auspici', bCons:'Gli annali'
   },
   zohran: {
     tAnd:'Trend', hAnd:'Il trend', hMese:'Zoom sul mese', hInv:'Investimenti, stonks',
     kOp:'Cash ora', kRis:'Riserva', kMin:'Il mese più tirato',
     vOk:'Riserva intatta, tutto sotto controllo', vCarta:'La carta ti para', vA1:'Occhio', vA2:'Red flag', vBust:'Sotto zero, non ci siamo',
     bT:'Check dei saldi di', bP:'Due minuti: metti i saldi di oggi e ricalibro il ritmo. Facile.',
-    tSaldi:'Saldi aggiornati, top'
+    tSaldi:'Saldi aggiornati, top', bCons:'Recap'
   },
   donald: {
     tAnd:'Numeri', tMov:'Deals',
@@ -177,7 +179,7 @@ const LESSICO = {
     kOp:'Liquidità', kRis:"Riserva d'oro", kMin:'Il mese più duro',
     vOk:'Riserva intatta. Gestione perfetta, la migliore', vCarta:'La carta copre, grande deal:', vA1:'Problema', vA2:'Problema serio', vBust:'Disastro totale, sotto zero',
     bT:'Tempo di contare i soldi di', bP:'Saldi di oggi, subito. Numeri veri: nessuno li conta meglio.',
-    bBtn:'Contiamo i soldi', sOk:'Salvato. Perfetto', tSaldi:'Saldi confermati. Tremendo.'
+    bBtn:'Contiamo i soldi', sOk:'Salvato. Perfetto', tSaldi:'Saldi confermati. Tremendo.', bPrev:'Previsioni', bCons:'I record'
   }
 };
 function T(k){ const t = TEMI[D.tema]; const l = LESSICO[(t && t.lex) || D.tema]; return (l && l[k]) || LESSICO.base[k] || k; }
@@ -216,7 +218,7 @@ let D = clone(DEFAULT);
 /* stato dell'interfaccia (non salvato) */
 let uiOff = 0, meseSel = null, filtro = null, tabAttiva = 'andamento', zoomTipo = null, invAperto = false, movNuovo = null;
 const UI_KEY = 'patrimonio_ui';
-let pieghe = {ogni:false, ric:false, mov:false};
+let pieghe = {ogni:false, ric:false, mov:false, cons:false};
 try { const u = JSON.parse(localStorage.getItem(UI_KEY) || '{}'); for (const k in pieghe) if (typeof u[k] === 'boolean') pieghe[k] = u[k]; } catch(e){}
 function apriPiega(k, on){
   pieghe[k] = on;
@@ -229,6 +231,9 @@ function applicaPieghe(){
     if (body) body.classList.toggle('hidden', !pieghe[k]);
     if (b) b.setAttribute('aria-expanded', pieghe[k]);
   }
+  const vp = $('#vistaPrev'), vc = $('#vistaCons');
+  if (vp && vc){ vp.classList.toggle('hidden', pieghe.cons); vc.classList.toggle('hidden', !pieghe.cons); }
+  $$('[data-act="mesiVista"]').forEach(b => b.classList.toggle('on', (b.dataset.v === 'cons') === pieghe.cons));
   paintSintesi();
 }
 function paintSintesi(){
@@ -803,22 +808,50 @@ function bilancioMese(k){
   const ord = num(c.ordinario), entrate = stip + extra, spese = ord + ut + fisse;
   return {stip, extra, ut, fisse, ord, entrate, spese, risp:entrate - spese, quota:entrate > 0 ? (entrate - spese) / entrate : 0};
 }
+function tiroCorretto(k, c){
+  const prima = num(c.ritmo != null ? c.ritmo : (D.snap[k] && D.snap[k].outMens != null ? D.snap[k].outMens : D.outMens));
+  if (typeof c.accettato === 'number') return {t:'altre spese ' + eur(prima) + ' → ' + eur(c.accettato) + ' €/mese, accettato', cl:'acc'};
+  if (c.proposta == null) return {t:'altre spese ' + eur(prima) + ' €/mese, nessuna correzione proposta', cl:''};
+  if (Math.abs(num(c.proposta) - prima) < 1) return {t:'altre spese confermate a ' + eur(prima) + ' €/mese', cl:''};
+  if (c.accettato === false) return {t:'proposto ' + eur(c.proposta) + ', tenuto ' + eur(prima) + ' €/mese', cl:''};
+  return {t:'proposto ' + eur(c.proposta) + ' €/mese, nessuna scelta', cl:''};
+}
 function paintStorico(){
-  const ks = Object.keys(D.chiusure || {}).sort().reverse();
-  const st = $('#storico');
+  const st = $('#storico'); if (!st) return;
+  const a = document.activeElement;
+  if (a && a.dataset && a.dataset.nota !== undefined && st.contains(a)) return;   // non disturbo mentre scrivi una nota
+  const ks = Object.keys(D.chiusure || {}).sort().reverse().slice(0, 12);
   if (!ks.length){
-    st.innerHTML = `<p class="note" style="margin:0">Ancora nessun mese chiuso. Il primo si chiude quando confermi i saldi del mese dopo.</p>`;
+    st.innerHTML = `<p class="note" style="margin:0">Ancora nessun mese chiuso. Il primo si chiude quando confermi i saldi del mese dopo: da lì si riempie la tabella degli ultimi 12 mesi.</p>`;
     return;
   }
-  st.innerHTML = ks.map(k => { const c = D.chiusure[k], b = bilancioMese(k);
-    const pct = Math.round(Math.abs(b.quota) * 100);
+  const B = ks.map(k => { const c = D.chiusure[k]; return {k, c, b:bilancioMese(k), prev:num(c.ritmo != null ? c.ritmo : (D.snap[k] && D.snap[k].outMens))}; });
+  const pctTxt = q => (q < 0 ? '−' : '') + Math.round(Math.abs(q) * 100) + '%';
+  const riga = (lab, b, prev, cl) => `<tr class="${cl || ''}"><th>${lab}</th><td>${eur(b.stip)}</td><td>${eur(b.fisse)}</td><td>${eur(b.ut)}</td>
+    <td class="${prev && b.ord > prev + 0.5 ? 'neg' : ''}">${eur(b.ord)}${prev ? `<small>prev. ${eur(prev)}</small>` : ''}</td>
+    <td class="${b.quota < 0 ? 'neg' : 'pos'}">${pctTxt(b.quota)}</td></tr>`;
+  let h = `<div class="ctab-w"><table class="ctab"><thead><tr><th></th><th>Stipendio</th><th>Fisse</th><th>Una tantum</th><th>Ordinarie<small>reali</small></th><th>Risp.</th></tr></thead><tbody>`;
+  for (const x of B) h += riga(esc(labBreve(x.k)), x.b, x.prev);
+  if (B.length > 1){
+    const m = f => B.reduce((t, x) => t + f(x), 0) / B.length;
+    const mb = {stip:m(x => x.b.stip), fisse:m(x => x.b.fisse), ut:m(x => x.b.ut), ord:m(x => x.b.ord)};
+    const ent = m(x => x.b.entrate), spe = m(x => x.b.spese);
+    mb.quota = ent > 0 ? (ent - spe) / ent : 0;
+    h += riga('Media', mb, m(x => x.prev), 'media');
+  }
+  h += `</tbody></table></div><p class="note" style="margin:-8px 0 18px">Ordinarie: quello che hai speso senza segnarlo, ricavato dai saldi. Sotto, in piccolo, il ritmo previsto in quel mese.</p>`;
+  h += B.map(({k, c, b}) => {
+    const pct = Math.round(Math.abs(b.quota) * 100), tiro = tiroCorretto(k, c);
     return `<div class="sto"><div class="h"><span>${esc(labMese(k))}</span>
         <b class="${b.risp >= 0 ? 'pos' : 'neg'}">${b.risp >= 0 ? 'risparmiato ' + pct + '%' : 'sforato ' + eur(-b.risp) + ' €'}</b></div>
       <div class="d"><span><b>entrate ${eur(b.entrate)}</b></span><span>stipendio ${eur(b.stip)}</span>${b.extra ? `<span>extra ${eur(b.extra)}</span>` : ''}</div>
       <div class="d"><span><b>spese ${eur(b.spese)}</b></span><span>ordinarie ${eur(b.ord)}</span>${b.fisse ? `<span>fisse ${eur(b.fisse)}</span>` : ''}${b.ut ? `<span>una tantum ${eur(b.ut)}</span>` : ''}</div>
       ${c.buoniRic != null || c.buoniUsati != null ? `<div class="d"><span><b>buoni pasto</b></span><span>ricevuti ${eur(c.buoniRic)}</span><span>usati ${eur(c.buoniUsati)}</span></div>` : ''}
-      <div class="d"><span class="${c.scarto > 0 ? 'neg' : 'pos'}">rispetto al previsto: ${c.scarto > 0 ? 'speso ' + eur(c.scarto) + ' in più' : 'avanzati ' + eur(-c.scarto)}</span></div></div>`;
-  }).join('') + `<p class="note">Le spese ordinarie sono ricavate dai saldi: comprendono tutto quello che non hai segnato. Gli extra sono le una tantum con il +.</p>`;
+      <div class="d"><span class="${c.scarto > 0 ? 'neg' : 'pos'}">rispetto al previsto: ${c.scarto > 0 ? 'speso ' + eur(c.scarto) + ' in più' : 'avanzati ' + eur(-c.scarto)}</span></div>
+      <div class="d tiro ${tiro.cl}"><span><b>tiro</b> ${esc(tiro.t)}</span></div>
+      <textarea class="cnota" data-nota="${k}" rows="2" maxlength="2000" placeholder="Cosa è cambiato, cosa correggere…" aria-label="Note di ${esc(labMese(k))}">${esc(c.nota || '')}</textarea></div>`;
+  }).join('');
+  st.innerHTML = h;
 }
 
 function paintTotConti(){
@@ -898,7 +931,7 @@ function salvaSnap(){
     const [py,pm] = prev.split('-').map(Number);
     const gg = Math.max(1, giorniMese(py, pm) - clamp(num(sp.g), 0, giorniMese(py, pm)));   // giorni davvero previsti
     const ordinario = Math.max(0, num(sp.outMens != null ? sp.outMens : D.outMens) + scarto*(365/12)/gg);
-    D.chiusure[prev] = {previsto, reale, scarto, ordinario};
+    D.chiusure[prev] = {previsto, reale, scarto, ordinario, ritmo:num(sp.outMens != null ? sp.outMens : D.outMens)};
     const bm = bilancioMese(prev);
     Object.assign(D.chiusure[prev], {stip:bm.stip, extra:bm.extra, ut:bm.ut, fisse:bm.fisse});
     if (sp.buoniRic != null || num(sp.buoni) || num(s.buoni)){
@@ -922,6 +955,7 @@ function salvaSnap(){
   const ks = Object.keys(D.chiusure).sort().slice(-clamp(num(D.mediaMesi)||3, 1, 12));
   const proposta = Math.round(mediana(ks.map(k => num(D.chiusure[k].ordinario))));
   const attuale = Math.round(num(D.outMens));
+  D.chiusure[chiuso].proposta = proposta; salva();
   if (Math.abs(proposta - attuale) < 1){ toast(labMese(chiuso) + ' chiuso: il ritmo resta ' + eur(attuale) + ' €/mese'); return; }
   const dettaglio = ks.map(k => `<div class="ev"><span>${esc(labMese(k))}</span><b>${eur(D.chiusure[k].ordinario)} €</b></div>`).join('');
   modal({
@@ -1620,6 +1654,7 @@ document.addEventListener('click', e => {
     }
     case 'syncInfo': infoSync(); break;
     case 'fold': apriPiega(b.dataset.f, !pieghe[b.dataset.f]); break;
+    case 'mesiVista': apriPiega('cons', b.dataset.v === 'cons'); if (pieghe.cons) paintStorico(); break;
     case 'invFold': {
       invAperto = !invAperto;
       $('#invBody').classList.toggle('hidden', !invAperto);
@@ -1649,6 +1684,7 @@ document.addEventListener('click', e => {
 
 document.addEventListener('input', e => {
   const t = e.target;
+  if (t.dataset.nota !== undefined){ const c = D.chiusure[t.dataset.nota]; if (c){ const v = String(t.value).slice(0, 2000); if (v) c.nota = v; else delete c.nota; salva(); } return; }
   if (t.dataset.k){
     const k = t.dataset.k;
     let v = num(t.value);
