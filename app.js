@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.12.0';
+const APP_VERSION = '1.13.0';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -147,7 +147,7 @@ const LESSICO = {
     kOp:'Operativo oggi', kRis:'Riserva oggi', kMin:'Fine mese più bassa', kRisA:'Riserva a',
     vOk:'La riserva resta intatta', vCarta:'La carta copre', vA1:'Alert 1', vA2:'Alert 2', vBust:'Vai sotto zero',
     bT:'Aggiorna i saldi di', bP:'Scrivi quanto hai sui conti oggi. Da qui calcolo quanto hai speso davvero il mese scorso e correggo il ritmo.',
-    bBtn:'Aggiorna saldi', sOk:'Salvato', sSave:'Salvo…', tSaldi:'Saldi confermati', bSpesa:'− Spesa di oggi', nuova:'Nuova voce: scrivi descrizione e importo'
+    bBtn:'Aggiorna saldi', sOk:'Salvato', sSave:'Salvo…', tSaldi:'Saldi confermati', bSpesa:'− Spesa di oggi', nuova:'Nuova voce: scrivi descrizione e importo', seiQui:'sei qui'
   },
   claudio: {
     hAnd:'Come va, mese per mese', hMese:'Uno sguardo dentro il mese', hInv:'I tuoi investimenti',
@@ -162,7 +162,7 @@ const LESSICO = {
     kOp:'Erario vivo', kRis:'Tesoro serbato', kMin:"L'abisso del mese", kRisA:'Il tesoro a',
     vOk:'Il tesoro serbato permane intatto, saldo come travertino', vCarta:'Il credito sorregge', vA1:'Primo presagio', vA2:'Secondo presagio', vBust:'Precipiti oltre lo zero',
     bT:'Rendi conto degli erari di', bP:'Scolpisci i saldi del giorno: misurerò il vero dispendio della luna trascorsa e ne correggerò il passo.',
-    bBtn:'Scolpisci i saldi', sOk:'Inciso', sSave:'Incido…', tSaldi:'Saldi scolpiti nella pietra', bSpesa:'− Dispendio odierno', nuova:'Nuovo dispendio: nominalo e pesalo'
+    bBtn:'Scolpisci i saldi', sOk:'Inciso', sSave:'Incido…', tSaldi:'Saldi scolpiti nella pietra', bSpesa:'− Dispendio odierno', nuova:'Nuovo dispendio: nominalo e pesalo', seiQui:'voi siete qui'
   },
   zohran: {
     tAnd:'Trend', hAnd:'Il trend', hMese:'Zoom sul mese', hInv:'Investimenti, stonks',
@@ -279,20 +279,22 @@ function calcola(){
     const from = idx === 0 ? clamp(gIniz, 0, N) : 0;
     const gg = Math.max(1, N - from);
 
-    const ev = [];
+    const evTutti = [];
     const gs = feriale(m.y, m.m, num(D.gStip));
     const stipM = (D.snap[m.key] && D.snap[m.key].stip != null) ? num(D.snap[m.key].stip) : num(D.inMens);
-    if (gs > from && stipM) ev.push({g:gs, n:'Stipendio', v:stipM});
-    for (const x of ricAttive(m.key)){ const g = Math.min(num(x.g)||1, N); if (g > from) ev.push({g, n:x.n, v:-num(x.v)}); }
+    if (stipM) evTutti.push({g:gs, n:'Stipendio', v:stipM});
+    for (const x of ricAttive(m.key)){ const g = Math.min(num(x.g)||1, N); evTutti.push({g, n:x.n, v:-num(x.v)}); }
     for (const x of D.movs){
       if (meseDi(x) !== m.key) continue;
       const isCC = D.cc && x.cc;
       const g = isCC ? Math.min(num(D.gCC)||1, N) : Math.min(num(x.g)||15, N);
-      if (g > from) ev.push({g, n:x.n + (isCC ? ' (carta)' : ''), v:num(x.v)});
+      evTutti.push({g, n:x.n + (isCC ? ' (carta)' : ''), v:num(x.v)});
     }
     const addebito = num(D.ccm[shift(m.key,-1)]) + carry;
-    if (addebito > 0){ const g = Math.min(num(D.gCC)||1, N); if (g > from) ev.push({g, n:'Carta mese precedente', v:-addebito}); }
-    ev.sort((a,b) => a.g - b.g);
+    if (addebito > 0) evTutti.push({g:Math.min(num(D.gCC)||1, N), n:'Carta mese precedente', v:-addebito});
+    evTutti.sort((a,b) => a.g - b.g);
+    const ev = evTutti.filter(e => e.g > from);
+    const evPrima = evTutti.filter(e => e.g <= from);
 
     const ccVoci = D.cc ? D.movs.filter(x => x.cc && x.m === m.key && num(x.v) < 0) : [];
     const ccOut = Math.abs(ccVoci.reduce((s,x) => s + num(x.v), 0));
@@ -304,7 +306,12 @@ function calcola(){
 
     const apre = op;
     let bal = op, raw = op, usatoCC = 0, intacca = 0, daInv = 0, sbMese = 0;
-    const serie = [{g:from, v:bal, disp:bal+ris, raw}];
+    const serie = [{g:from, v:bal, disp:bal+ris, raw, ev:evPrima.filter(e => e.g === from), base:from > 0}];
+    if (from > 0){
+      const val = []; val[from] = bal;
+      for (let g = from; g >= 1; g--) val[g-1] = val[g] + dOut + dSav - evPrima.filter(e => e.g === g).reduce((a,e) => a + e.v, 0);
+      for (let g = from - 1; g >= 0; g--) serie.unshift({g, v:val[g], disp:val[g] + ris, raw:val[g], ev:evPrima.filter(e => e.g === g), stima:true});
+    }
     for (let g = from+1; g <= N; g++){
       if (g === 1 && sbM > 0){ for (let k = 0; k < invV.length; k++) invV[k] += sbM * quota[k]; versato += sbM; sbMese += sbM; }
       bal -= dOut + dSav; raw -= dOut + dSav;
@@ -418,23 +425,32 @@ function svgGiorno(G, W, H, fs, key){
   if (!G) return '';
   const P = {t:12, r:12, b:24, l:Math.round(fs*4.6)};
   const pts = G.serie;
-  const sulCarta = pts.some(p => Math.abs(p.v - p.disp) > 1);
-  const scoperto = pts.some(p => Math.abs(p.v - p.raw) > 1);
+  const fut = pts.filter(p => !p.stima), pas = pts.filter(p => p.stima || p.base);
+  const sulCarta = fut.some(p => Math.abs(p.v - p.disp) > 1);
+  const scoperto = fut.some(p => Math.abs(p.v - p.raw) > 1);
   let mn = Math.min(0, ...pts.map(p => Math.min(p.v, p.disp, p.raw)));
   let mx = Math.max(0, ...pts.map(p => Math.max(p.v, p.disp, p.raw)));
   const pad = (mx-mn)*0.1 || 100; mn = Math.floor((mn-pad)/500)*500; mx = Math.ceil((mx+pad)/500)*500;
   if (mx === mn) mx = mn + 1000;
-  const g0 = G.from;
+  const g0 = 0;
   const X = g => P.l + (W-P.l-P.r) * ((g-g0) / Math.max(1, G.N-g0));
   const Y = v => P.t + (H-P.t-P.b) * (1 - (v-mn)/(mx-mn));
-  const linea = f => pts.map((p,i) => (i?'L':'M') + X(p.g).toFixed(1) + ' ' + Y(f(p)).toFixed(1)).join(' ');
+  const linea = (f, arr) => (arr || fut).map((p,i) => (i?'L':'M') + X(p.g).toFixed(1) + ' ' + Y(f(p)).toFixed(1)).join(' ');
   const base = Y(Math.max(mn,0)).toFixed(1);
   let lab = '';
   const passo = (G.N - g0) > 20 && W < 420 ? 5 : 5;
-  for (let g = Math.max(1, g0); g <= G.N; g++){
-    const primo = g === Math.max(1, g0), ultimo = g === G.N;
-    if (primo || ultimo || (g % passo === 0 && G.N - g >= 2 && g - Math.max(1,g0) >= 2))
+  for (let g = 1; g <= G.N; g++){
+    const primo = g === 1, ultimo = g === G.N;
+    if (primo || ultimo || (g % passo === 0 && G.N - g >= 2 && g >= 3))
       lab += `<text x="${X(g).toFixed(1)}" y="${H-7}" fill="var(--dim)" font-size="${fs}" text-anchor="${primo?'start':(ultimo?'end':'middle')}">${g}</text>`;
+  }
+  let qui = '';
+  if (G.r.key === meseOggi()){
+    const og = new Date().getDate(), xq = X(og).toFixed(1);
+    const txt = T('seiQui'), tw = txt.length * fs * 0.6 + 12, xt = clamp(+xq - tw/2, P.l, W - P.r - tw);
+    qui = `<line x1="${xq}" y1="${P.t + fs + 10}" x2="${xq}" y2="${H-P.b}" stroke="var(--txt)" stroke-width="1.4" stroke-dasharray="2 3" opacity=".8"/>`
+      + `<rect x="${xt.toFixed(1)}" y="${P.t - 2}" width="${tw.toFixed(1)}" height="${fs + 9}" rx="${(fs+9)/2}" fill="var(--txt)"/>`
+      + `<text x="${(xt + tw/2).toFixed(1)}" y="${P.t + fs + 1}" fill="var(--bg)" font-size="${fs}" font-weight="700" text-anchor="middle">${esc(txt)}</text>`;
   }
   let marks = '';
   for (const p of pts){
@@ -447,7 +463,7 @@ function svgGiorno(G, W, H, fs, key){
     if (big && fs > 12) marks += `<text x="${X(p.g).toFixed(1)}" y="${(Y(p.v)-10).toFixed(1)}" fill="${col}" font-size="12" text-anchor="middle">${eur(tot)}</text>`;
   }
   if (key) HOV[key] = {W, pts: pts.filter(p => p.g > 0).map(p => ({x:X(p.g), ys:[Y(p.v)],
-    lab: 'Giorno ' + p.g + (p.ev && p.ev.length ? ' · ' + p.ev.map(e => e.n).join(', ') : ''),
+    lab: 'Giorno ' + p.g + (p.stima ? ' (stima)' : '') + (p.ev && p.ev.length ? ' · ' + p.ev.map(e => e.n).join(', ') : ''),
     rows: [['Conto',p.v]]
       .concat(Math.abs(p.v - p.disp) > 1 ? [['Con riserva',p.disp]] : [])
       .concat((G.r.ccList || []).filter(c => c.g === p.g).map(c => [c.n + ' (carta)', c.v]))
@@ -457,11 +473,12 @@ function svgGiorno(G, W, H, fs, key){
   return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Saldo giorno per giorno">
     <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--op)" stop-opacity=".28"/><stop offset="100%" stop-color="var(--op)" stop-opacity="0"/></linearGradient></defs>
     ${griglia(mn, mx, Y, P, W, fs)}
-    <path d="${linea(p => p.v)} L${X(G.N).toFixed(1)} ${base} L${X(g0).toFixed(1)} ${base} Z" fill="url(#${gid})"/>
+    <path d="${linea(p => p.v)} L${X(G.N).toFixed(1)} ${base} L${X(fut[0].g).toFixed(1)} ${base} Z" fill="url(#${gid})"/>
+    ${pas.length > 1 ? `<path d="${linea(p => p.v, pas)}" fill="none" stroke="var(--op)" stroke-width="2" stroke-dasharray="4 4" opacity=".75"/>` : ''}
     ${scoperto ? `<path d="${linea(p => p.raw)}" fill="none" stroke="var(--op)" stroke-width="1.6" stroke-dasharray="3 4" opacity=".7"/>` : ''}
     ${sulCarta ? `<path d="${linea(p => p.disp)}" fill="none" stroke="var(--ris)" stroke-width="1.8" stroke-dasharray="5 4" opacity=".9"/>` : ''}
     <path d="${linea(p => p.v)}" fill="none" stroke="var(--op)" stroke-width="2.4"/>
-    ${marks}${lab}${CUR(P,H)}</svg>`;
+    ${marks}${qui}${lab}${CUR(P,H)}</svg>`;
 }
 
 function svgInv(R, W, H, fs, key){
@@ -668,7 +685,7 @@ function paintGrafici(R){
   elD.innerHTML = svgGiorno(G, dd.W, dd.H, dd.fs, 'chartD');
   attachHover('chartD');
   if (G){
-    const minG = Math.min(...G.serie.map(p => p.v));
+    const minG = Math.min(...G.serie.filter(p => !p.stima).map(p => p.v));
     let e = `<div class="ev dim"><span>Spesa al giorno (con PAC)</span><b>${eur(G.diffusa)} €</b></div>`;
     if (G.r.auto > 0) e += `<div class="ev" style="color:var(--op)"><span>Coperti con la carta</span><b>${eur(G.r.auto)} €</b></div>`;
     if (G.r.intacca > 0) e += `<div class="ev" style="color:var(--ris)"><span>Presi dalla riserva</span><b>${eur(G.r.intacca)} €</b></div>`;
