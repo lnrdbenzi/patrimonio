@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.8.0';
+const APP_VERSION = '1.10.0';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -281,7 +281,8 @@ function calcola(){
 
     const ev = [];
     const gs = feriale(m.y, m.m, num(D.gStip));
-    if (gs > from && num(D.inMens)) ev.push({g:gs, n:'Stipendio', v:num(D.inMens)});
+    const stipM = (D.snap[m.key] && D.snap[m.key].stip != null) ? num(D.snap[m.key].stip) : num(D.inMens);
+    if (gs > from && stipM) ev.push({g:gs, n:'Stipendio', v:stipM});
     for (const x of ricAttive(m.key)){ const g = Math.min(num(x.g)||1, N); if (g > from) ev.push({g, n:x.n, v:-num(x.v)}); }
     for (const x of D.movs){
       if (meseDi(x) !== m.key) continue;
@@ -719,6 +720,15 @@ function paintMesi(R){
   }
 }
 
+function bilancioMese(k){
+  const c = D.chiusure[k] || {}, sn = D.snap[k] || {};
+  const stip  = c.stip  != null ? c.stip  : (sn.stip != null ? num(sn.stip) : num(D.inMens));
+  const extra = c.extra != null ? c.extra : D.movs.filter(m => m.m === k && num(m.v) > 0).reduce((a,m) => a + num(m.v), 0);
+  const ut    = c.ut    != null ? c.ut    : D.movs.filter(m => m.m === k && num(m.v) < 0).reduce((a,m) => a - num(m.v), 0);
+  const fisse = c.fisse != null ? c.fisse : ricAttive(k).reduce((a,r) => a + num(r.v), 0);
+  const ord = num(c.ordinario), entrate = stip + extra, spese = ord + ut + fisse;
+  return {stip, extra, ut, fisse, ord, entrate, spese, risp:entrate - spese, quota:entrate > 0 ? (entrate - spese) / entrate : 0};
+}
 function paintStorico(){
   const ks = Object.keys(D.chiusure || {}).sort().reverse();
   const st = $('#storico');
@@ -726,11 +736,14 @@ function paintStorico(){
     st.innerHTML = `<p class="note" style="margin:0">Ancora nessun mese chiuso. Il primo si chiude quando confermi i saldi del mese dopo.</p>`;
     return;
   }
-  st.innerHTML = ks.map(k => { const c = D.chiusure[k];
-    return `<div class="sto"><div class="h"><span>${esc(labMese(k))}</span><b>${eur(c.ordinario)} €/mese</b></div>
-      <div class="d"><span>previsto ${eur(c.previsto)}</span><span>reale ${eur(c.reale)}</span>
-      <span class="${c.scarto > 0 ? 'neg' : 'pos'}">${c.scarto > 0 ? 'speso ' + eur(c.scarto) + ' in più' : 'avanzati ' + eur(-c.scarto)}</span></div></div>`;
-  }).join('') + `<p class="note">"€/mese" è la spesa ordinaria ricavata dai saldi: comprende tutto quello che non hai segnato.</p>`;
+  st.innerHTML = ks.map(k => { const c = D.chiusure[k], b = bilancioMese(k);
+    const pct = Math.round(Math.abs(b.quota) * 100);
+    return `<div class="sto"><div class="h"><span>${esc(labMese(k))}</span>
+        <b class="${b.risp >= 0 ? 'pos' : 'neg'}">${b.risp >= 0 ? 'risparmiato ' + pct + '%' : 'sforato ' + eur(-b.risp) + ' €'}</b></div>
+      <div class="d"><span><b>entrate ${eur(b.entrate)}</b></span><span>stipendio ${eur(b.stip)}</span>${b.extra ? `<span>extra ${eur(b.extra)}</span>` : ''}</div>
+      <div class="d"><span><b>spese ${eur(b.spese)}</b></span><span>ordinarie ${eur(b.ord)}</span>${b.fisse ? `<span>fisse ${eur(b.fisse)}</span>` : ''}${b.ut ? `<span>una tantum ${eur(b.ut)}</span>` : ''}</div>
+      <div class="d"><span class="${c.scarto > 0 ? 'neg' : 'pos'}">rispetto al previsto: ${c.scarto > 0 ? 'speso ' + eur(c.scarto) + ' in più' : 'avanzati ' + eur(-c.scarto)}</span></div></div>`;
+  }).join('') + `<p class="note">Le spese ordinarie sono ricavate dai saldi: comprendono tutto quello che non hai segnato. Gli extra sono le una tantum con il +.</p>`;
 }
 
 function paintTotConti(){
@@ -778,6 +791,18 @@ function mediana(v){
   if (!n) return 0;
   return n % 2 ? a[(n-1)/2] : (a[n/2 - 1] + a[n/2]) / 2;
 }
+function simulaMese(k){
+  // fine mese k ripartendo dai saldi confermati di k, con tutto quello che è segnato adesso
+  if (!D.rolling || !D.snap[k]) return null;
+  const [y1,m1] = k.split('-').map(Number), [y0,m0] = meseOggi().split('-').map(Number);
+  const offPrima = uiOff, outPrima = D.outMens;
+  try {
+    uiOff = (y1-y0)*12 + (m1-m0);
+    if (D.snap[k].outMens != null) D.outMens = num(D.snap[k].outMens);
+    const r = calcola().righe.find(x => x.key === k);
+    return r ? r.op + r.ris : null;
+  } finally { uiOff = offPrima; D.outMens = outPrima; }
+}
 function previsioneMese(mese){
   // previsione di fine mese (operativo + riserva) con i dati di adesso
   const R = calcola();
@@ -788,13 +813,17 @@ function salvaSnap(){
   const mese = meseCorr(), prev = shift(mese, -1), s = saldiOra();
   const sp = D.snap[prev];
   let chiuso = null;
-  if (sp && !D.chiusure[prev] && sp.prevFine != null){
+  const sim = sp ? simulaMese(prev) : null;
+  const previsto = sim != null ? sim : (sp ? sp.prevFine : null);
+  if (sp && !D.chiusure[prev] && previsto != null){
     const reale = s.op + s.ris;
-    const scarto = sp.prevFine - reale;
+    const scarto = previsto - reale;
     const [py,pm] = prev.split('-').map(Number);
     const gg = Math.max(1, giorniMese(py, pm) - clamp(num(sp.g), 0, giorniMese(py, pm)));   // giorni davvero previsti
     const ordinario = Math.max(0, num(sp.outMens != null ? sp.outMens : D.outMens) + scarto*(365/12)/gg);
-    D.chiusure[prev] = {previsto:sp.prevFine, reale, scarto, ordinario};
+    D.chiusure[prev] = {previsto, reale, scarto, ordinario};
+    const bm = bilancioMese(prev);
+    Object.assign(D.chiusure[prev], {stip:bm.stip, extra:bm.extra, ut:bm.ut, fisse:bm.fisse});
     chiuso = prev;
   }
   const vecchio = D.snap[mese] || {};
