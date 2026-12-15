@@ -1,0 +1,1389 @@
+'use strict';
+/* Patrimonio — proiezione di conti, spese e riserva. */
+
+const APP_VERSION = '1.0.0';
+const CACHE_KEY = 'patrimonio_app_v1';
+const LOCAL_FLAG = 'patrimonio_solo_locale';
+const LOCAL_BACKUP = 'patrimonio_backup_locale';
+const LIMITE_FUTURO = '2030-12';
+
+/* =========================================================
+   Utilità
+   ========================================================= */
+const MESI  = ['gen','feb','mar','apr','mag','giu','lug','ago','set','ott','nov','dic'];
+const MESIL = ['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'];
+const TIPI  = {operativo:'Operativo', riserva:'Riserva', investito:'Investito', buoni:'Buoni pasto'};
+const $  = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const clone = o => JSON.parse(JSON.stringify(o));
+const clamp = (v,a,b) => Math.min(b, Math.max(a, v));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const FMT0 = (() => {
+  try { return new Intl.NumberFormat('it-IT', {maximumFractionDigits:0, useGrouping:'always'}); }
+  catch(e){ return new Intl.NumberFormat('it-IT', {maximumFractionDigits:0}); }
+})();
+function eur(n){ const r = Math.round(Number(n) || 0); return FMT0.format(r === 0 ? 0 : r); }
+function num(v){
+  if (typeof v === 'number') return isFinite(v) ? v : 0;
+  let s = String(v ?? '').trim().replace(/\s/g,'').replace(/€/g,'');
+  if (s.includes(',') && s.includes('.')) s = s.replace(/\./g,'').replace(',','.');
+  else s = s.replace(',','.');
+  const x = parseFloat(s);
+  return isFinite(x) ? x : 0;
+}
+function fmtIn(v, vuotoSeZero){
+  const x = Math.round(num(v) * 100) / 100;
+  if (x === 0 && vuotoSeZero) return '';
+  return String(x).replace('.', ',');
+}
+const okMese = s => typeof s === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(s);
+function chiave(y,m){ return y + '-' + String(m).padStart(2,'0'); }
+function shift(k,n){ const [y,m] = k.split('-').map(Number); const d = new Date(y, m-1+n, 1); return chiave(d.getFullYear(), d.getMonth()+1); }
+function meseOggi(){ const d = new Date(); return chiave(d.getFullYear(), d.getMonth()+1); }
+function giorniMese(y,m){ return new Date(y, m, 0).getDate(); }
+function labMese(k){ if(!okMese(k)) return ''; const [y,m] = k.split('-').map(Number); return MESIL[m-1] + ' ' + y; }
+function labBreve(k){ if(!okMese(k)) return ''; const [y,m] = k.split('-').map(Number); return MESI[m-1] + ' ' + String(y).slice(2); }
+function labMedio(k){ if(!okMese(k)) return ''; const [y,m] = k.split('-').map(Number); return MESI[m-1] + ' ' + y; }
+function mesiDa(s,k){
+  const [y,m] = s.split('-').map(Number), out = [];
+  for (let i=0; i<k; i++){
+    const d = new Date(y, m-1+i, 1);
+    out.push({key:chiave(d.getFullYear(), d.getMonth()+1), lab:MESI[d.getMonth()]+' '+String(d.getFullYear()).slice(2),
+              lab2:MESIL[d.getMonth()]+' '+d.getFullYear(), y:d.getFullYear(), m:d.getMonth()+1});
+  }
+  return out;
+}
+function nMesi(a,b){
+  const [y1,m1] = a.split('-').map(Number), [y2,m2] = b.split('-').map(Number);
+  return clamp((y2-y1)*12 + (m2-m1) + 1, 1, 72);
+}
+function feriale(y,m,g){
+  const N = giorniMese(y,m);
+  const d = new Date(y, m-1, clamp(Math.round(g)||1, 1, N));
+  while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate()+1);
+  return d.getMonth() === m-1 ? d.getDate() : N;
+}
+function fmtDataOra(iso){
+  try { const d = new Date(iso); return d.toLocaleDateString('it-IT',{day:'numeric',month:'short',year:'numeric'}) + ', ' + d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}); }
+  catch(e){ return String(iso); }
+}
+
+/* =========================================================
+   Dati
+   ========================================================= */
+const DEFAULT = {
+  conti: [
+    {n:'Conto corrente', v:0, t:'operativo'},
+    {n:'Conto deposito', v:0, t:'riserva'},
+    {n:'Investimenti',   v:0, t:'investito'}
+  ],
+  inMens:0, outMens:0, savMens:0, savDa:'', savA:'',
+  cc:true, plafCC:0, gCC:10, gStip:2,
+  reb:false, rebDa:'', soglia:1000,
+  rolling:true, nVista:12, start:'', end:'',
+  autoRitmo:true, mediaMesi:3,
+  gStart:1, ccm:{}, snap:{}, chiusure:{},
+  rics:[], movs:[]
+};
+
+function normalizza(o){
+  const src = (o && typeof o === 'object' && !Array.isArray(o)) ? clone(o) : {};
+  const d = Object.assign(clone(DEFAULT), src);
+  for (const k of ['conti','rics','movs']) if (!Array.isArray(d[k])) d[k] = [];
+  for (const k of ['snap','chiusure','ccm']) if (!d[k] || typeof d[k] !== 'object' || Array.isArray(d[k])) d[k] = {};
+  d.conti = d.conti.filter(c => c && typeof c === 'object').map(c => ({
+    n:String(c.n ?? ''), v:num(c.v), t:TIPI[c.t] ? c.t : 'operativo'}));
+  d.rics = d.rics.filter(r => r && typeof r === 'object').map(r => ({
+    n:String(r.n ?? ''), g:clamp(num(r.g)||1, 1, 31), v:num(r.v),
+    da:okMese(r.da) ? r.da : meseOggi(), a:okMese(r.a) ? r.a : shift(meseOggi(), 11)}));
+  d.movs = d.movs.filter(m => m && typeof m === 'object').map(m => {
+    const x = {n:String(m.n ?? ''), m:okMese(m.m) ? m.m : meseOggi(), v:num(m.v), g:clamp(num(m.g)||15, 1, 31), cc:!!m.cc};
+    if (m.s === -1 || m.s === 1) x.s = m.s;
+    return x;
+  });
+  for (const k of ['inMens','outMens','savMens','plafCC','soglia','gCC','gStip','gStart','nVista','mediaMesi']) d[k] = num(d[k]);
+  d.gStip = clamp(d.gStip || 2, 1, 31);
+  d.gCC = clamp(d.gCC || 10, 1, 31);
+  d.gStart = clamp(d.gStart, 0, 31);
+  d.nVista = clamp(d.nVista || 12, 2, 48);
+  d.mediaMesi = clamp(d.mediaMesi || 3, 1, 12);
+  for (const k of ['savDa','savA','rebDa','start','end']) if (!okMese(d[k])) d[k] = '';
+  d.cc = !!d.cc; d.reb = !!d.reb; d.rolling = d.rolling !== false; d.autoRitmo = d.autoRitmo !== false;
+  for (const k of Object.keys(d.ccm)) { if (!okMese(k)) delete d.ccm[k]; else d.ccm[k] = num(d.ccm[k]); }
+  // chiavi della versione artifact che qui non servono
+  for (const k of ['off','filtro','filtroInit','chiuse','gPac']) delete d[k];
+  return d;
+}
+function haDati(d){ return d.conti.some(c => num(c.v) !== 0) || d.movs.length > 0 || d.rics.length > 0; }
+
+let D = clone(DEFAULT);
+
+/* stato dell'interfaccia (non salvato) */
+let uiOff = 0, meseSel = null, filtro = null, tabAttiva = 'andamento', zoomTipo = null;
+
+/* =========================================================
+   Motore
+   ========================================================= */
+function meseCorr(){ return D.rolling ? meseOggi() : (D.start || meseOggi()); }
+function inizio(){ return D.rolling ? shift(meseOggi(), uiOff) : (D.start || meseOggi()); }
+function fine(){
+  if (D.rolling) return shift(inizio(), clamp(num(D.nVista)||12, 2, 48) - 1);
+  const e = D.end || shift(inizio(), 11);
+  return e < inizio() ? inizio() : e;
+}
+function partenza(){ const i = inizio(); return i < meseCorr() ? i : meseCorr(); }
+function meseDi(mov){ return (D.cc && mov.cc) ? shift(mov.m, 1) : mov.m; }
+function ricAttive(k){ return D.rics.filter(r => k >= r.da && k <= r.a); }
+function sommaTipo(t){ return D.conti.filter(c => c.t === t).reduce((s,c) => s + num(c.v), 0); }
+function segno(m){ return m.v < 0 ? -1 : m.v > 0 ? 1 : (m.s || -1); }
+
+function calcola(){
+  const P0 = partenza();
+  const sp = (P0 < meseCorr() && D.snap && D.snap[P0]) || null;
+  let op  = sp ? num(sp.op)  : sommaTipo('operativo');
+  let ris = sp ? num(sp.ris) : sommaTipo('riserva');
+  let inv = sp ? num(sp.inv) : sommaTipo('investito');
+  const buoni = sp ? num(sp.buoni) : sommaTipo('buoni');
+  const gIniz = sp ? num(sp.g) : num(D.gStart);
+  const op0 = op, ris0 = ris;
+  const righe = [];
+  let carry = 0;
+  const GGM = 365/12;
+
+  mesiDa(P0, nMesi(P0, fine())).forEach((m, idx) => {
+    const N = giorniMese(m.y, m.m);
+    const from = idx === 0 ? clamp(gIniz, 0, N) : 0;
+    const gg = Math.max(1, N - from);
+
+    const ev = [];
+    const gs = feriale(m.y, m.m, num(D.gStip));
+    if (gs > from && num(D.inMens)) ev.push({g:gs, n:'Stipendio', v:num(D.inMens)});
+    for (const x of ricAttive(m.key)){ const g = Math.min(num(x.g)||1, N); if (g > from) ev.push({g, n:x.n, v:-num(x.v)}); }
+    for (const x of D.movs){
+      if (meseDi(x) !== m.key) continue;
+      const isCC = D.cc && x.cc;
+      const g = isCC ? Math.min(num(D.gCC)||1, N) : Math.min(num(x.g)||15, N);
+      if (g > from) ev.push({g, n:x.n + (isCC ? ' (carta)' : ''), v:num(x.v)});
+    }
+    const addebito = num(D.ccm[shift(m.key,-1)]) + carry;
+    if (addebito > 0){ const g = Math.min(num(D.gCC)||1, N); if (g > from) ev.push({g, n:'Carta mese precedente', v:-addebito}); }
+    ev.sort((a,b) => a.g - b.g);
+
+    const ccVoci = D.cc ? D.movs.filter(x => x.cc && x.m === m.key && num(x.v) < 0) : [];
+    const ccOut = Math.abs(ccVoci.reduce((s,x) => s + num(x.v), 0));
+    const spostato = num(D.ccm[m.key]);
+    const base = Math.max(0, (num(D.outMens)/GGM)*gg - spostato);
+    const pacOn = (!D.savDa || m.key >= D.savDa) && (!D.savA || m.key <= D.savA);
+    const sav = pacOn ? (num(D.savMens)/GGM)*gg : 0;
+    const dOut = base/gg, dSav = sav/gg;
+
+    const apre = op;
+    let bal = op, raw = op, usatoCC = 0, intacca = 0, daInv = 0;
+    const serie = [{g:from, v:bal, disp:bal+ris, raw}];
+    for (let g = from+1; g <= N; g++){
+      bal -= dOut + dSav; raw -= dOut + dSav; inv += dSav;
+      const qui = ev.filter(e => e.g === g);
+      for (const e of qui){ bal += e.v; raw += e.v; }
+      if (bal < 0){ const q = Math.min(-bal, Math.max(0, num(D.plafCC) - usatoCC)); usatoCC += q; bal += q; }
+      if (bal < 0){ const q = Math.min(ris, -bal); ris -= q; intacca += q; bal += q; }
+      if (bal < 0){ const q = Math.min(inv, -bal); inv -= q; daInv += q; bal += q; }
+      serie.push({g, v:bal, disp:bal+ris, raw, ev:qui});
+    }
+    if (bal >= 0 && D.reb && (!D.rebDa || m.key >= D.rebDa) && ris < ris0){
+      const q = Math.min(Math.max(bal - num(D.soglia), 0), ris0 - ris);
+      ris += q; bal -= q;
+      const last = serie[serie.length-1]; last.v = bal; last.disp = bal + ris;
+    }
+    carry = usatoCC;
+    op = bal;
+
+    const entra = ev.filter(e => e.v > 0).reduce((s,e) => s + e.v, 0);
+    const esce = base + Math.abs(ev.filter(e => e.v < 0).reduce((s,e) => s + e.v, 0));
+    const voci = ev.filter(e => e.n !== 'Stipendio').map(e => e.n);
+    if (usatoCC) voci.push('coperti con la carta ' + eur(usatoCC));
+    if (intacca) voci.push('dalla riserva ' + eur(intacca));
+    if (daInv) voci.push('dagli investimenti ' + eur(daInv));
+    for (const x of ccVoci) voci.push(x.n + ' su carta');
+    righe.push({...m, N, from, apre, entra, esce, sav, op:bal, ris, inv, buoni, tot:bal+ris+inv+buoni,
+      intacca, daInv, auto:usatoCC, ccOut, spostato, addebito, base,
+      ccList:ccVoci.map(x => ({g:num(x.g)||15, n:x.n, v:num(x.v)})),
+      alGiorno:dOut+dSav, serie, ev:ev.filter(e => e.g > from), voci});
+  });
+  const vis = righe.filter(r => r.key >= inizio());
+  return {op0, ris0, righe: vis.length ? vis : righe};
+}
+
+/* =========================================================
+   Grafici
+   ========================================================= */
+const HOV = {};
+function livelli(mn, mx){
+  const span = mx - mn;
+  const step = span <= 7000 ? 1000 : span <= 16000 ? 2000 : span <= 40000 ? 5000 : span <= 90000 ? 10000 : 20000;
+  const out = [];
+  for (let v = Math.ceil(mn/step)*step; v <= mx; v += step) out.push(v);
+  if (mn < 0 && mx > 0 && out.indexOf(0) < 0) out.push(0);
+  return out.sort((a,b) => a-b);
+}
+function griglia(mn, mx, Y, P, W, fs){
+  let g = '';
+  for (const v of livelli(mn, mx)){
+    const y = Y(v).toFixed(1);
+    const zero = v === 0, tondo = v !== 0 && v % 5000 === 0;
+    const col = zero ? 'var(--bad)' : (tondo ? 'var(--dim)' : 'var(--line)');
+    g += `<line x1="${P.l}" y1="${y}" x2="${W-P.r}" y2="${y}" stroke="${col}" stroke-width="${zero?1.6:(tondo?1.2:1)}" opacity="${zero?.85:(tondo?.45:1)}"${zero?' stroke-dasharray="5 3"':''}/>`
+      + `<text x="${P.l-6}" y="${(+y+4).toFixed(1)}" fill="${zero?'var(--bad)':(tondo?'var(--txt)':'var(--dim)')}" font-size="${fs}" font-weight="${zero||tondo?600:400}" text-anchor="end">${eur(v)}</text>`;
+  }
+  return g;
+}
+const CUR = (P,H) => `<g class="cur" style="display:none"><line y1="${P.t}" y2="${H-P.b}" stroke="var(--txt)" stroke-width="1" opacity=".45"/>`
+  + `<circle r="5" fill="var(--op)" stroke="var(--bg)" stroke-width="2"/><circle r="4.5" fill="var(--ris)" stroke="var(--bg)" stroke-width="2"/>`
+  + `<circle r="4.5" fill="var(--tot)" stroke="var(--bg)" stroke-width="2"/></g>`;
+
+function svgMese(R, W, H, fs, key){
+  const pts = R.righe, n = pts.length;
+  const P = {t:12, r:12, b:24, l:Math.round(fs*4.6)};
+  const vals = pts.flatMap(p => [p.op, p.op+p.ris, p.tot]);
+  let mn = Math.min(0, ...vals), mx = Math.max(0, ...vals);
+  const pad = (mx-mn)*0.08 || 100; mn = Math.floor((mn-pad)/500)*500; mx = Math.ceil((mx+pad)/500)*500;
+  if (mx === mn) mx = mn + 1000;
+  const X = i => P.l + (W-P.l-P.r) * (n > 1 ? i/(n-1) : .5);
+  const Y = v => P.t + (H-P.t-P.b) * (1 - (v-mn)/(mx-mn));
+  const path = f => pts.map((p,i) => (i?'L':'M') + X(i).toFixed(1) + ' ' + Y(f(p)).toFixed(1)).join(' ');
+  const base = Y(Math.max(mn,0)).toFixed(1);
+  const area = path(p => p.op) + ` L${X(n-1).toFixed(1)} ${base} L${X(0).toFixed(1)} ${base} Z`;
+  const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor((W-P.l-P.r)/48))));
+  let lab = '', dots = '';
+  pts.forEach((p,i) => {
+    if (i % every === 0)
+      lab += `<text x="${X(i).toFixed(1)}" y="${H-7}" fill="var(--dim)" font-size="${fs}" text-anchor="${i===0?'start':(i===n-1?'end':'middle')}">${p.lab}</text>`;
+    const lvl = p.daInv > 0 ? 3 : (p.intacca > 0 ? 2 : (p.auto > 0 ? 1 : 0));
+    const col = lvl === 3 ? 'var(--bad)' : (lvl === 2 ? 'var(--ris)' : 'var(--op)');
+    const rr = lvl ? (fs > 12 ? 5.5 : 4.4) : (fs > 12 ? 3.4 : 2.8);
+    if (lvl) dots += `<line x1="${X(i).toFixed(1)}" y1="${P.t}" x2="${X(i).toFixed(1)}" y2="${H-P.b}" stroke="${col}" stroke-width="${lvl===3?2:1.4}" opacity="${lvl===1?.22:(lvl===2?.35:.5)}"/>`;
+    dots += `<circle cx="${X(i).toFixed(1)}" cy="${Y(p.op).toFixed(1)}" r="${rr}" fill="${col}"${lvl?' stroke="var(--bg)" stroke-width="1.5"':''}/>`;
+  });
+  if (key) HOV[key] = {W, pts: pts.map((p,i) => ({x:X(i), ys:[Y(p.op), Y(p.op+p.ris), Y(p.tot)], lab:p.lab2,
+    rows: [['Operativo',p.op],['Con riserva',p.op+p.ris],['Totale',p.tot]]
+      .concat(p.ccOut > 0 ? [['Pagato con la carta',-p.ccOut]] : [])
+      .concat(p.auto > 0 ? [['Coperto con la carta',p.auto]] : [])
+      .concat(p.addebito > 0 ? [['Addebito carta mese prima',-p.addebito]] : [])
+      .concat(p.intacca > 0 ? [['Dalla riserva',p.intacca]] : [])
+      .concat(p.daInv > 0 ? [['Dagli investimenti',p.daInv]] : [])}))};
+  const gid = 'gm' + key;
+  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Andamento mensile">
+    <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--op)" stop-opacity=".3"/><stop offset="100%" stop-color="var(--op)" stop-opacity="0"/></linearGradient></defs>
+    ${griglia(mn, mx, Y, P, W, fs)}
+    <path d="${area}" fill="url(#${gid})"/>
+    <path d="${path(p => p.tot)}" fill="none" stroke="var(--tot)" stroke-width="2"/>
+    <path d="${path(p => p.op+p.ris)}" fill="none" stroke="var(--ris)" stroke-width="2" stroke-dasharray="5 4"/>
+    <path d="${path(p => p.op)}" fill="none" stroke="var(--op)" stroke-width="2.6"/>
+    ${dots}${lab}${CUR(P,H)}</svg>`;
+}
+
+function svgGiorno(G, W, H, fs, key){
+  if (!G) return '';
+  const P = {t:12, r:12, b:24, l:Math.round(fs*4.6)};
+  const pts = G.serie;
+  const sulCarta = pts.some(p => Math.abs(p.v - p.disp) > 1);
+  const scoperto = pts.some(p => Math.abs(p.v - p.raw) > 1);
+  let mn = Math.min(0, ...pts.map(p => Math.min(p.v, p.disp, p.raw)));
+  let mx = Math.max(0, ...pts.map(p => Math.max(p.v, p.disp, p.raw)));
+  const pad = (mx-mn)*0.1 || 100; mn = Math.floor((mn-pad)/500)*500; mx = Math.ceil((mx+pad)/500)*500;
+  if (mx === mn) mx = mn + 1000;
+  const g0 = G.from;
+  const X = g => P.l + (W-P.l-P.r) * ((g-g0) / Math.max(1, G.N-g0));
+  const Y = v => P.t + (H-P.t-P.b) * (1 - (v-mn)/(mx-mn));
+  const linea = f => pts.map((p,i) => (i?'L':'M') + X(p.g).toFixed(1) + ' ' + Y(f(p)).toFixed(1)).join(' ');
+  const base = Y(Math.max(mn,0)).toFixed(1);
+  let lab = '';
+  const passo = (G.N - g0) > 20 && W < 420 ? 5 : 5;
+  for (let g = Math.max(1, g0); g <= G.N; g++){
+    const primo = g === Math.max(1, g0), ultimo = g === G.N;
+    if (primo || ultimo || (g % passo === 0 && G.N - g >= 2 && g - Math.max(1,g0) >= 2))
+      lab += `<text x="${X(g).toFixed(1)}" y="${H-7}" fill="var(--dim)" font-size="${fs}" text-anchor="${primo?'start':(ultimo?'end':'middle')}">${g}</text>`;
+  }
+  let marks = '';
+  for (const p of pts){
+    if (!p.ev || !p.ev.length) continue;
+    const tot = p.ev.reduce((s,e) => s + e.v, 0);
+    const big = p.ev.some(e => Math.abs(e.v) >= 300);
+    const col = tot >= 0 ? 'var(--tot)' : 'var(--bad)';
+    marks += `<line x1="${X(p.g).toFixed(1)}" y1="${P.t}" x2="${X(p.g).toFixed(1)}" y2="${H-P.b}" stroke="${col}" stroke-width="1" opacity="${big?.35:.15}"/>`
+      + `<circle cx="${X(p.g).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="${big?(fs>12?4.5:3.6):(fs>12?3:2.4)}" fill="${col}"/>`;
+    if (big && fs > 12) marks += `<text x="${X(p.g).toFixed(1)}" y="${(Y(p.v)-10).toFixed(1)}" fill="${col}" font-size="12" text-anchor="middle">${eur(tot)}</text>`;
+  }
+  if (key) HOV[key] = {W, pts: pts.filter(p => p.g > 0).map(p => ({x:X(p.g), ys:[Y(p.v)],
+    lab: 'Giorno ' + p.g + (p.ev && p.ev.length ? ' · ' + p.ev.map(e => e.n).join(', ') : ''),
+    rows: [['Conto',p.v]]
+      .concat(Math.abs(p.v - p.disp) > 1 ? [['Con riserva',p.disp]] : [])
+      .concat((G.r.ccList || []).filter(c => c.g === p.g).map(c => [c.n + ' (carta)', c.v]))
+      .concat(Math.abs(p.v - p.raw) > 1 ? [['Senza coperture',p.raw]] : [])
+      .concat((p.ev || []).map(e => [e.n, e.v]))}))};
+  const gid = 'gd' + key;
+  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Saldo giorno per giorno">
+    <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--op)" stop-opacity=".28"/><stop offset="100%" stop-color="var(--op)" stop-opacity="0"/></linearGradient></defs>
+    ${griglia(mn, mx, Y, P, W, fs)}
+    <path d="${linea(p => p.v)} L${X(G.N).toFixed(1)} ${base} L${X(g0).toFixed(1)} ${base} Z" fill="url(#${gid})"/>
+    ${scoperto ? `<path d="${linea(p => p.raw)}" fill="none" stroke="var(--op)" stroke-width="1.6" stroke-dasharray="3 4" opacity=".7"/>` : ''}
+    ${sulCarta ? `<path d="${linea(p => p.disp)}" fill="none" stroke="var(--ris)" stroke-width="1.8" stroke-dasharray="5 4" opacity=".9"/>` : ''}
+    <path d="${linea(p => p.v)}" fill="none" stroke="var(--op)" stroke-width="2.4"/>
+    ${marks}${lab}${CUR(P,H)}</svg>`;
+}
+
+function giorni(R, k){
+  const r = R.righe.find(x => x.key === k);
+  if (!r) return null;
+  return {r, N:r.N, from:r.from, serie:r.serie, diffusa:r.alGiorno, ev:r.ev};
+}
+
+function nascondiTip(cw){
+  const tip = cw.querySelector('.tip'); if (tip) tip.style.display = 'none';
+  const g = cw.querySelector('.cur'); if (g) g.style.display = 'none';
+}
+function attachHover(id){
+  const box = document.getElementById(id);
+  if (!box || box._h) return;
+  box._h = 1;
+  const cw = box.parentElement, tip = cw.querySelector('.tip');
+  const show = ev => {
+    const d = HOV[id]; if (!d || !d.pts.length) return;
+    const r = box.getBoundingClientRect(); if (!r.width) return;
+    const px = (ev.clientX - r.left) / r.width * d.W;
+    let best = 0, bd = 1e9;
+    d.pts.forEach((p,i) => { const q = Math.abs(p.x - px); if (q < bd){ bd = q; best = i; } });
+    const p = d.pts[best];
+    const g = box.querySelector('.cur');
+    if (g){
+      g.style.display = '';
+      const ln = g.querySelector('line'); ln.setAttribute('x1', p.x); ln.setAttribute('x2', p.x);
+      g.querySelectorAll('circle').forEach((c,k) => {
+        if (k < p.ys.length){ c.setAttribute('cx', p.x); c.setAttribute('cy', p.ys[k]); c.style.display = ''; }
+        else c.style.display = 'none';
+      });
+    }
+    tip.innerHTML = `<div class="t">${esc(p.lab)}</div>` + p.rows.map(x => `<div class="r"><span>${esc(x[0])}</span><b>${eur(x[1])} €</b></div>`).join('');
+    tip.style.display = 'block';
+    const left = p.x / d.W * r.width, half = tip.offsetWidth / 2 + 2;
+    tip.style.left = clamp(left, half, Math.max(half, r.width - half)) + 'px';
+  };
+  box.addEventListener('pointerdown', show);
+  box.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' || e.buttons) show(e); });
+  box.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') nascondiTip(cw); });
+}
+document.addEventListener('pointerdown', e => { $$('.cw').forEach(cw => { if (!cw.contains(e.target)) nascondiTip(cw); }); }, true);
+
+function dimGrafico(el){
+  const w = Math.round(el.clientWidth || el.parentElement.clientWidth || 340);
+  const W = Math.max(260, w);
+  return {W, H:Math.round(clamp(W*0.6, 200, 340)), fs:W < 420 ? 10.5 : 11.5};
+}
+
+/* =========================================================
+   Disegno
+   ========================================================= */
+function paint(){
+  const R = calcola();
+  paintChiusura();
+  paintKpi(R);
+  paintVerdetto(R);
+  paintNav(R);
+  paintMesi(R);
+  paintStorico();
+  paintTotConti();
+  notaGiorno();
+  setDataSaldi();
+  if (tabAttiva === 'andamento') paintGrafici(R);
+  if (zoomTipo) paintZoom(R);
+}
+
+function paintKpi(R){
+  const opOggi = sommaTipo('operativo'), risOggi = sommaTipo('riserva');
+  let minR = R.righe[0];
+  for (const r of R.righe) if (r.op < minR.op) minR = r;
+  const fin = R.righe[R.righe.length-1];
+  $('#kpis').innerHTML = `
+    <div class="kpi"><div class="l">Operativo oggi</div><div class="v">${eur(opOggi)} €</div></div>
+    <div class="kpi"><div class="l">Riserva oggi</div><div class="v" style="color:var(--ris)">${eur(risOggi)} €</div></div>
+    <div class="kpi"><div class="l">Fine mese più bassa</div><div class="v ${minR.op < 50 ? 'neg' : ''}">${eur(minR.op)} €</div><div class="s">${esc(minR.lab2)}</div></div>
+    <div class="kpi"><div class="l">Riserva a ${esc(fin.lab)}</div><div class="v" style="color:${fin.ris < risOggi - 0.5 ? 'var(--bad)' : 'var(--ris)'}">${eur(fin.ris)} €</div></div>`;
+}
+
+function paintVerdetto(R){
+  const v = $('#verdetto');
+  const toccata = R.righe.filter(r => r.intacca > 0);
+  const dainv = R.righe.filter(r => r.daInv > 0);
+  const bust = R.righe.filter(r => r.op < 0);
+  const carta = R.righe.filter(r => r.auto > 0);
+  if (bust.length){
+    v.innerHTML = `<div class="warn">🔴 <b>Vai sotto zero</b> a ${bust.map(r => esc(r.lab) + ': ' + eur(r.op) + ' €').join(' · ')}.`
+      + (toccata.length ? ` Prima hai consumato ${eur(toccata.reduce((s,r) => s + r.intacca, 0))} € di riserva.` : '') + `</div>`;
+  } else if (dainv.length){
+    v.innerHTML = `<div class="warn">🟠 <b>Alert 2</b> · finita la riserva, intacchi gli investimenti per ${eur(dainv.reduce((s,r) => s + r.daInv, 0))} € a ${dainv.map(r => esc(r.lab)).join(', ')}.</div>`;
+  } else if (toccata.length){
+    v.innerHTML = `<div class="warn">🟡 <b>Alert 1</b> · intacchi la riserva per ${eur(toccata.reduce((s,r) => s + r.intacca, 0))} € a ${toccata.map(r => esc(r.lab)).join(', ')}.</div>`;
+  } else if (carta.length){
+    v.innerHTML = `<div class="ok">✅ La riserva resta intatta: ${eur(sommaTipo('riserva'))} €. <span style="color:var(--op)">La carta copre ${eur(carta.reduce((s,r) => s + r.auto, 0))} € a ${carta.map(r => esc(r.lab)).join(', ')}.</span></div>`;
+  } else {
+    v.innerHTML = `<div class="ok">✅ La riserva resta intatta: ${eur(sommaTipo('riserva'))} €.</div>`;
+  }
+}
+
+function paintNav(R){
+  $('#nav').style.display = D.rolling ? '' : 'none';
+  if (!D.rolling) return;
+  const first = R.righe[0], last = R.righe[R.righe.length-1];
+  $('#finestra').innerHTML = `<span>${esc(first.lab)} → ${esc(last.lab)}</span>` + (uiOff ? `<button class="btn sm" data-act="oggi">oggi</button>` : '');
+  const kPrev = shift(meseOggi(), uiOff-1), kNext = shift(meseOggi(), uiOff+1);
+  $('[data-act="scorri"][data-n="-1"]').disabled = !(kPrev >= meseOggi() || (D.snap && D.snap[kPrev]));
+  $('[data-act="scorri"][data-n="1"]').disabled = shift(kNext, clamp(num(D.nVista)||12, 2, 48) - 1) > LIMITE_FUTURO;
+}
+
+function paintGrafici(R){
+  const el = $('#chart');
+  if (!el.offsetParent) return;
+  const d = dimGrafico(el);
+  el.innerHTML = svgMese(R, d.W, d.H, d.fs, 'chart');
+  attachHover('chart');
+
+  if (!meseSel || !R.righe.some(r => r.key === meseSel)) meseSel = R.righe[0].key;
+  const sel = $('#selMese');
+  sel.innerHTML = R.righe.map(r => `<option value="${r.key}"${r.key === meseSel ? ' selected' : ''}>${esc(r.lab2)}</option>`).join('');
+  sel.value = meseSel;
+
+  const G = giorni(R, meseSel);
+  const elD = $('#chartD');
+  const dd = dimGrafico(elD);
+  elD.innerHTML = svgGiorno(G, dd.W, dd.H, dd.fs, 'chartD');
+  attachHover('chartD');
+  if (G){
+    const minG = Math.min(...G.serie.map(p => p.v));
+    let e = `<div class="ev dim"><span>Spesa al giorno (con PAC)</span><b>${eur(G.diffusa)} €</b></div>`;
+    if (G.r.auto > 0) e += `<div class="ev" style="color:var(--op)"><span>Coperti con la carta</span><b>${eur(G.r.auto)} €</b></div>`;
+    if (G.r.intacca > 0) e += `<div class="ev" style="color:var(--ris)"><span>Presi dalla riserva</span><b>${eur(G.r.intacca)} €</b></div>`;
+    if (G.r.daInv > 0) e += `<div class="ev" style="color:var(--bad)"><span>Presi dagli investimenti</span><b>${eur(G.r.daInv)} €</b></div>`;
+    e += G.ev.map(x => `<div class="ev"><span>${x.g} · ${esc(x.n)}</span><b class="${x.v >= 0 ? 'pos' : 'neg'}">${eur(x.v)} €</b></div>`).join('');
+    e += (G.r.ccList || []).map(c => `<div class="ev it"><span>${c.g} · ${esc(c.n)}: pagata con la carta, esce il mese dopo</span><b>${eur(c.v)} €</b></div>`).join('');
+    e += `<div class="ev"><span><b>Punto più basso del mese</b></span><b class="${minG < 0 ? 'neg' : ''}">${eur(minG)} €</b></div>`;
+    $('#eventi').innerHTML = e;
+  } else $('#eventi').innerHTML = '';
+}
+
+function paintZoom(R){
+  R = R || calcola();
+  const el = $('#chartBig');
+  const W = Math.max(300, Math.round(el.parentElement.parentElement.clientWidth || window.innerWidth - 20));
+  const H = Math.max(220, Math.round(Math.min(window.innerHeight - 110, W * 0.62)));
+  el.innerHTML = zoomTipo === 'mese' ? svgMese(R, W, H, 13, 'chartBig') : svgGiorno(giorni(R, meseSel || R.righe[0].key), W, H, 13, 'chartBig');
+  attachHover('chartBig');
+}
+
+function paintMesi(R){
+  const box = $('#mesi');
+  const keys = R.righe.map(r => r.key).join(',');
+  if (box.dataset.keys !== keys){
+    box.dataset.keys = keys;
+    box.innerHTML = R.righe.map(r => `<div class="mese" id="mc-${r.key}"><div id="mb-${r.key}"></div>
+      <div class="mcc"><span>Sposto su carta</span><input class="imp" inputmode="decimal" placeholder="0" data-ccm="${r.key}" value="${fmtIn(num(D.ccm[r.key]), true)}" autocomplete="off"><span class="su" id="ms-${r.key}"></span></div></div>`).join('');
+  }
+  for (const r of R.righe){
+    const lvl = r.op < 0 ? 4 : r.daInv > 0 ? 3 : r.intacca > 0 ? 2 : r.auto > 0 ? 1 : 0;
+    const card = document.getElementById('mc-' + r.key);
+    if (!card) continue;
+    card.className = 'mese' + (lvl ? ' l' + lvl : '');
+    const tags = (r.auto > 0 ? `<span class="tag t1">carta ${eur(r.auto)}</span>` : '')
+      + (r.intacca > 0 ? `<span class="tag t2">riserva ${eur(r.intacca)}</span>` : '')
+      + (r.daInv > 0 ? `<span class="tag t3">risparmi ${eur(r.daInv)}</span>` : '')
+      + (r.op < 0 ? `<span class="tag t4">sotto zero</span>` : '');
+    document.getElementById('mb-' + r.key).innerHTML = `
+      <div class="mh"><b>${esc(r.lab2)}</b>${tags}</div>
+      <div class="mv">
+        <div><span>Operativo</span><b class="${r.op < 0 ? 'neg' : ''}">${eur(r.op)}</b></div>
+        <div><span>Riserva</span><b style="color:${r.intacca > 0 ? 'var(--bad)' : 'var(--ris)'}">${eur(r.ris)}</b></div>
+        <div><span>Totale</span><b>${eur(r.tot)}</b></div>
+      </div>
+      <div class="mf"><span class="pos">+${eur(r.entra)}</span><span class="neg">−${eur(r.esce)}</span><span>PAC ${eur(r.sav)}</span><span>${eur(r.alGiorno)} €/giorno</span></div>
+      ${r.voci.length ? `<div class="mvoci">${r.voci.map(esc).join(' · ')}</div>` : ''}`;
+    const carta = r.spostato + r.ccOut + r.auto;
+    document.getElementById('ms-' + r.key).textContent = carta ? 'Su carta: ' + eur(carta) + ' €' : '';
+  }
+}
+
+function paintStorico(){
+  const ks = Object.keys(D.chiusure || {}).sort().reverse();
+  const st = $('#storico');
+  if (!ks.length){
+    st.innerHTML = `<p class="note" style="margin:0">Ancora nessun mese chiuso. Il primo si chiude quando confermi i saldi del mese dopo.</p>`;
+    return;
+  }
+  st.innerHTML = ks.map(k => { const c = D.chiusure[k];
+    return `<div class="sto"><div class="h"><span>${esc(labMese(k))}</span><b>${eur(c.ordinario)} €/mese</b></div>
+      <div class="d"><span>previsto ${eur(c.previsto)}</span><span>reale ${eur(c.reale)}</span>
+      <span class="${c.scarto > 0 ? 'neg' : 'pos'}">${c.scarto > 0 ? 'speso ' + eur(c.scarto) + ' in più' : 'avanzati ' + eur(-c.scarto)}</span></div></div>`;
+  }).join('') + `<p class="note">"€/mese" è la spesa ordinaria ricavata dai saldi: comprende tutto quello che non hai segnato.</p>`;
+}
+
+function paintTotConti(){
+  for (const t of Object.keys(TIPI)){ const el = document.getElementById('sub-' + t); if (el) el.textContent = eur(sommaTipo(t)) + ' €'; }
+  $('#totConti').textContent = eur(D.conti.reduce((s,c) => s + num(c.v), 0)) + ' €';
+}
+
+function notaGiorno(){
+  const r = (num(D.outMens) + num(D.savMens)) / (365/12);
+  $('#notaGiorno').textContent = 'Ritmo costante: ' + r.toFixed(2).replace('.', ',') + ' € al giorno (spese + PAC) in tutti i mesi.';
+}
+function setDataSaldi(){
+  const [y,m] = meseCorr().split('-').map(Number);
+  $('#dataSaldi').textContent = MESIL[m-1] + ' ' + y;
+}
+
+/* ---------- chiusura del mese ---------- */
+function paintChiusura(){
+  const ch = $('#chiusura');
+  const mc = meseCorr(), sn = D.snap[mc];
+  $('#badgeConti').classList.toggle('hidden', !!sn || !D.rolling);
+  if (!D.rolling){ ch.innerHTML = ''; return; }
+  if (!sn){
+    ch.innerHTML = `<div class="banner"><b>Aggiorna i saldi di ${esc(labMese(mc))}</b>
+      <p>Scrivi quanto hai sui conti oggi. Da qui calcolo quanto hai speso davvero il mese scorso e correggo il ritmo.</p>
+      <button class="btn primary wide" data-act="aggiornaSaldi">Aggiorna saldi</button></div>`;
+    return;
+  }
+  let h = `<div class="riga"><span>Saldi di ${esc(labMese(mc))} confermati al giorno ${sn.g}</span><button class="btn sm" data-act="aggiornaSaldi">Aggiorna</button></div>`;
+  const oggi = new Date();
+  const [y,m] = mc.split('-').map(Number);
+  if (D.rolling && mc === meseOggi() && sn.stip == null && sn.rinvio !== oggi.toDateString() && oggi.getDate() >= feriale(y, m, num(D.gStip))){
+    h += `<div class="stip"><span>È arrivato lo stipendio di ${esc(labMese(mc))}? Scrivi l'importo del bonifico.</span>
+      <input id="stipMese" class="imp" inputmode="decimal" placeholder="${esc(fmtIn(D.inMens))}" autocomplete="off">
+      <button class="btn primary" data-act="stipOk">Ok</button>
+      <button class="btn sm" data-act="stipRinvia">Non ancora</button></div>`;
+  }
+  ch.innerHTML = h;
+}
+
+function saldiOra(){ return {op:sommaTipo('operativo'), ris:sommaTipo('riserva'), inv:sommaTipo('investito'), buoni:sommaTipo('buoni')}; }
+
+function salvaSnap(){
+  uiOff = 0;
+  const mese = meseCorr(), prev = shift(mese, -1), s = saldiOra();
+  const sp = D.snap[prev];
+  let chiuso = null;
+  if (sp && !D.chiusure[prev] && sp.prevFine != null){
+    const reale = s.op + s.ris;
+    const scarto = sp.prevFine - reale;
+    const [py,pm] = prev.split('-').map(Number);
+    const gg = giorniMese(py, pm);
+    const ordinario = Math.max(0, num(sp.outMens != null ? sp.outMens : D.outMens) + scarto*(365/12)/gg);
+    D.chiusure[prev] = {previsto:sp.prevFine, reale, scarto, ordinario};
+    chiuso = prev;
+    if (D.autoRitmo){
+      const ks = Object.keys(D.chiusure).sort().slice(-clamp(num(D.mediaMesi)||3, 1, 12));
+      D.outMens = Math.round(ks.reduce((a,k) => a + num(D.chiusure[k].ordinario), 0) / ks.length);
+    }
+  }
+  const vecchio = D.snap[mese] || {};
+  D.snap[mese] = {g:num(D.gStart), ...s, outMens:num(D.outMens), prevFine:null};
+  if (vecchio.stip != null) D.snap[mese].stip = vecchio.stip;
+  const R = calcola();
+  D.snap[mese].prevFine = R.righe[0].op + R.righe[0].ris;
+  salva();
+  renderAll();
+  if (chiuso) toast(labMese(chiuso) + ' chiuso: spesa ordinaria ' + eur(D.chiusure[chiuso].ordinario) + ' €/mese');
+  else toast('Saldi confermati');
+}
+
+function apriAggiornaSaldi(){
+  const mc = meseCorr();
+  const gOggi = mc === meseOggi() ? new Date().getDate() : num(D.gStart);
+  const righe = D.conti.map((c,i) => `<label class="sr"><span>${esc(c.n || 'Senza nome')}<small>${TIPI[c.t]}</small></span>
+      <input class="imp" inputmode="decimal" data-sc="${i}" value="${esc(fmtIn(c.v))}" autocomplete="off"></label>`).join('');
+  modal({
+    title: 'Saldi di ' + labMese(mc),
+    body: `<p class="note" style="margin:0 0 8px">Scrivi i saldi di oggi, poi conferma.</p>
+      <label class="sr"><span>Saldi al giorno<small>${esc(labMese(mc))}</small></span><input class="imp" inputmode="numeric" id="scG" value="${gOggi}" autocomplete="off"></label>
+      ${righe || '<p class="vuoto">Nessun conto: aggiungine uno nella scheda Conti.</p>'}`,
+    buttons: [{label:'Conferma saldi', cls:'primary', onClick: m => {
+      m.querySelectorAll('[data-sc]').forEach(inp => { const c = D.conti[+inp.dataset.sc]; if (c) c.v = num(inp.value); });
+      D.gStart = clamp(Math.round(num(m.querySelector('#scG').value)), 0, 31);
+      salvaSnap();
+    }}]
+  });
+}
+
+function salvaStip(){
+  const el = $('#stipMese'); if (!el) return;
+  const v = num(el.value);
+  if (!v){ toast("Scrivi l'importo del bonifico"); el.focus(); return; }
+  const mc = meseCorr(); D.snap[mc] = D.snap[mc] || {};
+  D.snap[mc].stip = v;
+  D.inMens = v;
+  salva(); renderAll();
+  toast('Entrate aggiornate: ' + eur(v) + ' €');
+}
+function rinviaStip(){
+  const mc = meseCorr(); D.snap[mc] = D.snap[mc] || {};
+  D.snap[mc].rinvio = new Date().toDateString();
+  salva(); paint();
+}
+
+/* =========================================================
+   Liste modificabili
+   ========================================================= */
+function rangeMesi(extra){
+  const set = new Set();
+  let k = shift(meseOggi(), -24);
+  const fineR = '2031-12';
+  while (k <= fineR){ set.add(k); k = shift(k, 1); }
+  (extra || []).forEach(x => { if (okMese(x)) set.add(x); });
+  return [...set].sort();
+}
+function optMesi(val, vuoto){
+  return (vuoto != null ? `<option value=""${!val ? ' selected' : ''}>${esc(vuoto)}</option>` : '')
+    + rangeMesi([val]).map(k => `<option value="${k}"${k === val ? ' selected' : ''}>${labMedio(k)}</option>`).join('');
+}
+
+function renderConti(){
+  const GR = [['operativo','var(--op)'],['riserva','var(--ris)'],['investito','var(--tot)'],['buoni','var(--buoni)']];
+  let h = '';
+  for (const [t,col] of GR){
+    const sel = D.conti.map((c,i) => ({c,i})).filter(o => o.c.t === t);
+    h += `<div class="grp"><span>${TIPI[t]}</span><b id="sub-${t}" style="color:${col}"></b></div>`;
+    for (const {c,i} of sel){
+      h += `<div class="conto">
+        <input class="nome" value="${esc(c.n)}" data-conto="${i}" data-f="n" placeholder="Nome del conto" aria-label="Nome del conto" autocomplete="off">
+        <select data-conto="${i}" data-f="t" aria-label="Tipo">${Object.keys(TIPI).map(k => `<option value="${k}"${k === c.t ? ' selected' : ''}>${TIPI[k]}</option>`).join('')}</select>
+        <input class="imp" inputmode="decimal" value="${esc(fmtIn(c.v))}" data-conto="${i}" data-f="v" aria-label="Saldo" autocomplete="off">
+        <button class="x" data-act="delConto" data-i="${i}" aria-label="Elimina conto">×</button></div>`;
+    }
+    if (!sel.length) h += `<p class="vuoto" style="margin:8px 0;text-align:left;font-size:12.5px">Nessun conto di questo tipo</p>`;
+  }
+  $('#conti').innerHTML = h;
+  paintTotConti();
+}
+
+function statoRic(r){
+  const k = meseCorr();
+  if (r.a < k) return {t:'Conclusa a ' + labMedio(r.a), on:false};
+  if (r.da > k) return {t:'Parte a ' + labMedio(r.da) + ', ultima ' + labMedio(r.a), on:false};
+  const [y,m] = r.a.split('-').map(Number), [y0,m0] = k.split('-').map(Number);
+  const rest = (y-y0)*12 + (m-m0) + 1;
+  return {t:'Attiva · ' + (rest === 1 ? 'ultima rata questo mese' : rest + ' rate, ultima ' + labMedio(r.a)), on:true};
+}
+function renderRics(){
+  let h = '';
+  D.rics.forEach((r,i) => {
+    const s = statoRic(r);
+    h += `<div class="item">
+      <input class="nome" value="${esc(r.n)}" data-ric="${i}" data-f="n" placeholder="Descrizione" autocomplete="off">
+      <div class="r2">
+        <label class="gg">Giorno <input inputmode="numeric" value="${r.g}" data-ric="${i}" data-f="g" autocomplete="off"></label>
+        <div class="imp-w"><span class="segno neg" style="display:inline-flex;align-items:center;justify-content:center">−</span>
+          <input class="imp" inputmode="decimal" value="${esc(fmtIn(r.v, true))}" placeholder="0" data-ric="${i}" data-f="v" aria-label="Importo" autocomplete="off"></div>
+      </div>
+      <div class="r2">
+        <label>Dal mese<select data-ric="${i}" data-f="da">${optMesi(r.da)}</select></label>
+        <label>Al mese<select data-ric="${i}" data-f="a">${optMesi(r.a)}</select></label>
+      </div>
+      <div class="r3"><div class="stato sp ${s.on ? 'on' : ''}">${esc(s.t)}</div><button class="x" data-act="delRic" data-i="${i}" aria-label="Elimina">×</button></div>
+    </div>`;
+  });
+  $('#rics').innerHTML = h || `<p class="vuoto">Nessuna spesa fissa</p>`;
+}
+
+function ordinaMovs(){ D.movs.sort((a,b) => a.m === b.m ? (num(a.g)||15) - (num(b.g)||15) : (a.m < b.m ? -1 : 1)); }
+function renderFiltro(){
+  const conta = {}; D.movs.forEach(x => conta[x.m] = (conta[x.m] || 0) + 1);
+  if (filtro === null) filtro = meseCorr();
+  const ks = [...new Set(mesiDa(inizio(), nMesi(inizio(), fine())).map(x => x.key).concat(D.movs.map(x => x.m)).concat([meseCorr()]).concat(filtro ? [filtro] : []))].sort();
+  const f = $('#filtroMese');
+  f.innerHTML = `<option value="">Tutti i mesi · ${D.movs.length}</option>`
+    + ks.map(k => `<option value="${k}">${esc(labMese(k))}${conta[k] ? ' · ' + conta[k] : ''}</option>`).join('');
+  f.value = filtro;
+}
+function renderMovs(){
+  ordinaMovs();
+  renderFiltro();
+  let h = '';
+  D.movs.forEach((m,i) => {
+    if (filtro && m.m !== filtro) return;
+    const neg = segno(m) < 0;
+    h += `<div class="item" id="mov-${i}">
+      <input class="nome" value="${esc(m.n)}" data-mov="${i}" data-f="n" placeholder="Descrizione" autocomplete="off">
+      <div class="r2">
+        <select data-mov="${i}" data-f="m" aria-label="Mese">${optMesi(m.m)}</select>
+        <div class="imp-w">
+          <button class="segno ${neg ? 'neg' : 'pos'}" data-act="segno" data-i="${i}" aria-label="${neg ? 'Uscita' : 'Entrata'}">${neg ? '−' : '+'}</button>
+          <input class="imp" inputmode="decimal" value="${esc(fmtIn(Math.abs(m.v), true))}" placeholder="0" data-mov="${i}" data-f="v" aria-label="Importo" autocomplete="off">
+        </div>
+      </div>
+      <div class="r3">
+        <label class="gg">Giorno <input inputmode="numeric" value="${m.g}" data-mov="${i}" data-f="g" autocomplete="off"></label>
+        <span class="sp"></span>
+        <button class="chip ${m.cc ? 'on' : ''}" data-act="cc" data-i="${i}" aria-pressed="${m.cc}">Carta</button>
+        <button class="ico" data-act="dupMov" data-i="${i}" aria-label="Copia al mese dopo">⧉</button>
+        <button class="x" data-act="delMov" data-i="${i}" aria-label="Elimina">×</button>
+      </div></div>`;
+  });
+  $('#movs').innerHTML = h || `<p class="vuoto">${filtro ? 'Nessun movimento a ' + esc(labMese(filtro)) : 'Nessun movimento'}</p>`;
+}
+
+function renderScenario(){
+  const att = document.activeElement;
+  $$('[data-k]').forEach(el => {
+    if (el === att) return;
+    const k = el.dataset.k;
+    el.value = (k === 'gStart' || k === 'gCC' || k === 'gStip' || k === 'nVista' || k === 'mediaMesi') ? String(num(D[k])) : fmtIn(D[k]);
+  });
+  $$('[data-sw]').forEach(el => { el.checked = !!D[el.dataset.sw]; });
+  $$('[data-km]').forEach(el => {
+    const k = el.dataset.km, vuoto = el.dataset.vuoto;
+    let v = D[k];
+    if (!v && (k === 'start' || k === 'end')) v = k === 'start' ? meseOggi() : shift(meseOggi(), 11);
+    el.innerHTML = optMesi(v, vuoto != null ? vuoto : null);
+    el.value = v || '';
+  });
+  $('#dateFisse').style.display = D.rolling ? 'none' : '';
+}
+
+function renderAccount(){
+  const a = $('#account');
+  if (SY.mode === 'cloud' && SY.uid){
+    a.innerHTML = `<div class="acc-box">Accesso come <b>${esc(SY.email || 'utente')}</b><br><span class="dim">I dati sono nel cloud e uguali su tutti i dispositivi.</span></div>
+      <button class="btn wide" data-act="logout" style="margin-top:10px">Esci</button>`;
+  } else if (sb){
+    a.innerHTML = `<div class="acc-box">Stai usando l'app <b>solo su questo dispositivo</b>.<br><span class="dim">Accedi per avere gli stessi dati anche sul telefono o sul computer.</span></div>
+      <button class="btn primary wide" data-act="accedi" style="margin-top:10px">Accedi</button>`;
+  } else {
+    a.innerHTML = `<div class="acc-box">Sincronizzazione <b>non configurata</b>: i dati restano su questo dispositivo.<br><span class="dim">Per attivarla compila config.js (vedi README).</span></div>`;
+  }
+  $('#btnStoria').disabled = !(SY.mode === 'cloud' && SY.uid);
+  $('#versione').textContent = 'Versione ' + APP_VERSION;
+}
+
+function renderAll(){
+  renderScenario();
+  renderConti();
+  renderRics();
+  renderMovs();
+  renderAccount();
+  $('#mesi').dataset.keys = '';
+  paint();
+}
+
+/* =========================================================
+   Finestre, avvisi
+   ========================================================= */
+let toastT = null;
+function toast(msg, act){
+  const t = $('#toast');
+  t.innerHTML = `<span>${esc(msg)}</span>` + (act ? `<button type="button">${esc(act.label)}</button>` : '');
+  if (act) t.querySelector('button').onclick = () => { t.classList.remove('on'); act.fn(); };
+  t.classList.add('on');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => t.classList.remove('on'), act ? 6000 : 2800);
+}
+
+let modalCorrente = null;
+function modal(o){
+  const m = $('#modal');
+  modalCorrente = o;
+  m.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(o.title)}">
+    <div class="sh-h"><b>${esc(o.title)}</b>${o.locked ? '' : '<button class="x" data-close aria-label="Chiudi">×</button>'}</div>
+    <div class="sh-b">${o.body || ''}</div>
+    ${(o.buttons || []).length ? `<div class="sh-f">${o.buttons.map((b,i) => `<button class="btn ${b.cls || ''}" data-mb="${i}">${esc(b.label)}</button>`).join('')}</div>` : ''}</div>`;
+  m.classList.remove('hidden');
+  document.body.classList.add('noscroll');
+  m.onclick = async e => {
+    if ((e.target === m || e.target.closest('[data-close]')) && !o.locked){ chiudiModal(); return; }
+    const b = e.target.closest('[data-mb]');
+    if (!b) return;
+    const btn = o.buttons[+b.dataset.mb];
+    b.disabled = true;
+    let tieni;
+    try { tieni = btn.onClick ? await btn.onClick(m) : undefined; }
+    catch(err){ console.error(err); toast('Qualcosa è andato storto'); }
+    b.disabled = false;
+    if (tieni !== true && modalCorrente === o) chiudiModal();
+  };
+  if (o.onOpen) o.onOpen(m);
+}
+function chiudiModal(){
+  const m = $('#modal');
+  m.classList.add('hidden'); m.innerHTML = ''; m.onclick = null;
+  modalCorrente = null;
+  document.body.classList.remove('noscroll');
+}
+
+/* =========================================================
+   Salvataggio: dispositivo + cloud
+   ========================================================= */
+const CFG = window.PATRIMONIO_CONFIG || {};
+const HAS_CLOUD = !!(CFG.SUPABASE_URL && CFG.SUPABASE_KEY && window.supabase && window.supabase.createClient);
+let sb = null;
+if (HAS_CLOUD){
+  try {
+    sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY, {
+      auth:{persistSession:true, autoRefreshToken:true, detectSessionInUrl:false, storageKey:'patrimonio-auth'}});
+  } catch(e){ console.error('Supabase', e); sb = null; }
+}
+const SY = {mode:'local', uid:null, email:'', ver:null, dirty:false, saving:false, again:false, timer:null,
+            conflict:false, err:0, lastErr:null, stato:''};
+
+function soloLocale(){ try { return localStorage.getItem(LOCAL_FLAG) === '1'; } catch(e){ return false; } }
+function leggiCache(){ try { const r = localStorage.getItem(CACHE_KEY); return r ? JSON.parse(r) : null; } catch(e){ return null; } }
+function scriviCache(){
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify({D, ver:SY.ver, dirty:SY.dirty, uid:SY.mode === 'cloud' ? SY.uid : null, email:SY.email, ts:Date.now()})); }
+  catch(e){ console.warn('cache', e); }
+}
+function backupLocale(){ try { localStorage.setItem(LOCAL_BACKUP, JSON.stringify({D, ts:Date.now()})); } catch(e){} }
+
+function salva(){
+  if (SY.mode === 'cloud') SY.dirty = true;
+  scriviCache();
+  if (SY.mode === 'cloud'){ statoSync('saving'); programma(900); }
+  else statoSync('local');
+}
+function programma(ms){ clearTimeout(SY.timer); SY.timer = setTimeout(push, ms); }
+
+const ETICHETTE = {local:'Solo qui', sync:'Sincronizzo…', saving:'Salvo…', ok:'Salvato', offline:'Offline', errore:'Errore', conflitto:'Da scegliere'};
+function statoSync(s, err){
+  SY.stato = s;
+  if (err) SY.lastErr = err;
+  const b = $('#sync');
+  b.className = 'sync ' + s;
+  b.querySelector('span').textContent = ETICHETTE[s] || s;
+}
+function erroreRete(e){
+  if (!navigator.onLine) return true;
+  const m = String((e && (e.message || e.name)) || e || '');
+  return /Failed to fetch|NetworkError|Load failed|network|fetch/i.test(m);
+}
+
+async function push(){
+  if (SY.mode !== 'cloud' || !sb || !SY.uid || SY.conflict) return;
+  clearTimeout(SY.timer); SY.timer = null;
+  if (SY.saving){ SY.again = true; return; }
+  if (!navigator.onLine){ statoSync('offline'); return; }
+  SY.saving = true; statoSync('saving');
+  const snap = JSON.stringify(D);
+  let esito = 'ok';
+  try {
+    if (SY.ver == null){
+      const {error} = await sb.from('stato').insert({user_id:SY.uid, data:JSON.parse(snap), ver:1});
+      if (error){ if (error.code === '23505') esito = 'conflitto'; else throw error; }
+      else SY.ver = 1;
+    } else {
+      const nv = SY.ver + 1;
+      const {data, error} = await sb.from('stato')
+        .update({data:JSON.parse(snap), ver:nv, updated_at:new Date().toISOString()})
+        .eq('user_id', SY.uid).eq('ver', SY.ver).select('ver');
+      if (error) throw error;
+      if (!data || !data.length) esito = 'conflitto'; else SY.ver = nv;
+    }
+  } catch(e){
+    console.warn('push', e);
+    esito = erroreRete(e) ? 'offline' : 'errore';
+    SY.lastErr = e;
+  }
+  SY.saving = false;
+  if (esito === 'ok'){
+    SY.err = 0;
+    SY.dirty = JSON.stringify(D) !== snap;
+    scriviCache();
+    if (SY.dirty || SY.again){ SY.again = false; SY.dirty = true; programma(500); statoSync('saving'); }
+    else statoSync('ok');
+    return;
+  }
+  if (esito === 'conflitto'){ SY.again = false; return conflitto(); }
+  SY.err++;
+  statoSync(esito);
+  programma(Math.min(60000, 2000 * 2 ** Math.min(SY.err, 5)));
+}
+
+async function leggiRemoto(){
+  const {data, error} = await sb.from('stato').select('data,ver,updated_at').eq('user_id', SY.uid).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+async function pull(){
+  if (SY.mode !== 'cloud' || !sb || !SY.uid || SY.conflict || SY.saving) return;
+  if (!navigator.onLine){ statoSync('offline'); return; }
+  if (!SY.dirty) statoSync('sync');
+  let r;
+  try { r = await leggiRemoto(); }
+  catch(e){ console.warn('pull', e); statoSync(erroreRete(e) ? 'offline' : 'errore', e); return; }
+  if (!r){ SY.ver = null; SY.dirty = true; scriviCache(); return push(); }
+  if (SY.dirty){
+    if (SY.ver === r.ver) return push();
+    return conflitto(r);
+  }
+  if (SY.ver !== r.ver){
+    D = normalizza(r.data); SY.ver = r.ver; scriviCache(); renderAll();
+  }
+  statoSync('ok');
+}
+
+async function archivia(dati){
+  if (!sb || !SY.uid) return;
+  try { const {error} = await sb.rpc('archivia_dati', {p_data:dati}); if (error) console.warn('archivia', error); }
+  catch(e){ console.warn('archivia', e); }
+}
+
+async function conflitto(remoto){
+  if (!remoto){
+    try { remoto = await leggiRemoto(); }
+    catch(e){ statoSync(erroreRete(e) ? 'offline' : 'errore', e); programma(15000); return; }
+  }
+  if (!remoto){ SY.ver = null; return push(); }
+  const rem = normalizza(remoto.data);
+  if (JSON.stringify(rem) === JSON.stringify(D)){
+    SY.ver = remoto.ver; SY.dirty = false; scriviCache(); statoSync('ok'); return;
+  }
+  SY.conflict = true; statoSync('conflitto');
+  modal({
+    title:'Due versioni diverse', locked:true,
+    body:`<p>Nel cloud c'è una versione salvata il <b>${esc(fmtDataOra(remoto.updated_at))}</b>, probabilmente da un altro dispositivo.</p>
+      <p>Qui ci sono modifiche che non sono ancora arrivate nel cloud.</p>
+      <p class="note" style="margin:0">Quella che scarti resta recuperabile in Altro → Versioni precedenti.</p>`,
+    buttons:[
+      {label:'Tengo quella del cloud', cls:'primary', onClick: async () => {
+        await archivia(clone(D));
+        SY.conflict = false; D = rem; SY.ver = remoto.ver; SY.dirty = false; scriviCache(); renderAll(); statoSync('ok');
+        toast('Caricata la versione del cloud');
+      }},
+      {label:'Tengo quella di questo dispositivo', onClick: async () => {
+        await archivia(remoto.data);
+        SY.conflict = false; SY.ver = remoto.ver; SY.dirty = true; scriviCache(); await push();
+      }}
+    ]
+  });
+}
+
+/* ---------- accesso ---------- */
+function mostraLogin(){ $('#login').classList.remove('hidden'); $('#lErr').textContent = ''; }
+function nascondiLogin(){ $('#login').classList.add('hidden'); }
+
+async function entraCloud(session){
+  const c = leggiCache();
+  SY.mode = 'cloud'; SY.uid = session.user.id; SY.email = session.user.email || '';
+  SY.conflict = false; SY.err = 0;
+  if (c && c.uid === SY.uid){ D = normalizza(c.D); SY.ver = c.ver == null ? null : c.ver; SY.dirty = !!c.dirty; }
+  else if (c && !c.uid && c.D && haDati(normalizza(c.D))){ D = normalizza(c.D); SY.ver = null; SY.dirty = true; }
+  else { D = clone(DEFAULT); SY.ver = null; SY.dirty = false; }
+  nascondiLogin();
+  scriviCache();
+  renderAll();
+  await pull();
+}
+
+async function login(email, pw){
+  const err = $('#lErr'), btn = $('#lBtn');
+  err.textContent = '';
+  if (!email || !pw){ err.textContent = 'Scrivi email e password.'; return; }
+  btn.disabled = true; btn.textContent = 'Accesso…';
+  try {
+    const {data, error} = await sb.auth.signInWithPassword({email:email.trim(), password:pw});
+    if (error) throw error;
+    try { localStorage.removeItem(LOCAL_FLAG); } catch(e){}
+    $('#lPw').value = '';
+    await entraCloud(data.session);
+  } catch(e){
+    const m = String(e && e.message || e);
+    err.textContent = /invalid login|invalid_credentials|credentials/i.test(m) ? 'Email o password sbagliate.'
+      : erroreRete(e) ? 'Nessuna connessione. Riprova quando sei online.' : m;
+  } finally {
+    btn.disabled = false; btn.textContent = 'Entra';
+  }
+}
+
+async function riprovaCloud(){
+  if (!sb) return;
+  try {
+    const {data, error} = await sb.auth.getSession();
+    if (error) throw error;
+    if (data.session) await entraCloud(data.session);
+  } catch(e){ statoSync('offline', e); }
+}
+
+function esci(){
+  const vai = async () => {
+    if (SY.dirty){ await push(); if (SY.dirty){ toast('Non riesco a salvare: riprova quando sei online'); return true; } }
+    clearTimeout(SY.timer);
+    try { await sb.auth.signOut(); } catch(e){ console.warn(e); }
+    try { localStorage.removeItem(CACHE_KEY); } catch(e){}
+    SY.mode = 'local'; SY.uid = null; SY.email = ''; SY.ver = null; SY.dirty = false; SY.conflict = false;
+    D = clone(DEFAULT);
+    renderAll(); statoSync('local'); mostraLogin();
+  };
+  modal({title:'Esci', body:`<p>Esco e tolgo i dati da questo dispositivo. Nel cloud restano.</p>`,
+    buttons:[{label:'Esci', cls:'danger', onClick:vai}]});
+}
+
+/* ---------- versioni, backup, import ---------- */
+async function apriStoria(){
+  if (!(SY.mode === 'cloud' && SY.uid)) return;
+  modal({title:'Versioni precedenti', body:'<p class="vuoto">Carico…</p>'});
+  let data;
+  try {
+    const r = await sb.from('stato_storia').select('id,salvato,ver').order('id', {ascending:false}).limit(40);
+    if (r.error) throw r.error;
+    data = r.data;
+  } catch(e){ chiudiModal(); toast('Non riesco a leggere le versioni'); return; }
+  const body = data.length
+    ? `<p class="note" style="margin:0 0 8px">Il cloud tiene una copia almeno ogni 10 minuti di modifiche, e prima di ogni importazione o ripristino.</p>`
+      + data.map(v => `<div class="ver"><span>${esc(fmtDataOra(v.salvato))}<small>versione ${v.ver}</small></span><button class="btn sm" data-rip="${v.id}">Ripristina</button></div>`).join('')
+    : `<p class="vuoto">Ancora nessuna versione salvata.</p>`;
+  modal({title:'Versioni precedenti', body, onOpen: m => {
+    m.querySelectorAll('[data-rip]').forEach(b => b.addEventListener('click', () => ripristina(+b.dataset.rip)));
+  }});
+}
+async function ripristina(id){
+  let r;
+  try { r = await sb.from('stato_storia').select('data,salvato').eq('id', id).single(); if (r.error) throw r.error; }
+  catch(e){ toast('Versione non trovata'); return; }
+  modal({title:'Ripristino', body:`<p>Rimetto i dati com'erano il <b>${esc(fmtDataOra(r.data.salvato))}</b>. La versione di adesso resta tra le precedenti.</p>`,
+    buttons:[{label:'Ripristina', cls:'primary', onClick: async () => {
+      await archivia(clone(D));
+      D = normalizza(r.data.data); salva(); renderAll(); toast('Dati ripristinati');
+    }}]});
+}
+
+function testoBackup(){ return JSON.stringify({app:'patrimonio', versione:1, esportato:new Date().toISOString(), D}, null, 1); }
+function esporta(){
+  const blob = new Blob([testoBackup()], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'patrimonio-backup-' + new Date().toISOString().slice(0,10) + '.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast('Backup scaricato');
+}
+async function copia(){
+  const t = JSON.stringify(D);
+  try { await navigator.clipboard.writeText(t); toast('Dati copiati: incollali in Importa sull\'altro dispositivo'); }
+  catch(e){
+    modal({title:'Copia i dati', body:`<p class="note" style="margin:0 0 8px">Seleziona tutto e copia.</p><textarea readonly id="cpT">${esc(t)}</textarea>`,
+      onOpen: m => { const ta = m.querySelector('#cpT'); ta.focus(); ta.select(); }});
+  }
+}
+function leggiBackup(testo){
+  let o;
+  try { o = JSON.parse(String(testo).trim()); } catch(e){ return null; }
+  if (o && o.D && typeof o.D === 'object') o = o.D;
+  if (!o || typeof o !== 'object' || !Array.isArray(o.conti)) return null;
+  return normalizza(o);
+}
+function importa(){
+  modal({title:'Importa dati',
+    body:`<p class="note" style="margin:0 0 8px">Incolla il testo copiato dall'altro dispositivo o dalla vecchia versione, oppure scegli un file di backup.</p>
+      <textarea id="imT" placeholder='{"conti":[…]}' spellcheck="false"></textarea>
+      <input type="file" id="imF" accept="application/json,.json,.txt" style="margin-top:8px">`,
+    onOpen: m => {
+      m.querySelector('#imF').addEventListener('change', async ev => {
+        const f = ev.target.files && ev.target.files[0]; if (!f) return;
+        m.querySelector('#imT').value = await f.text();
+      });
+    },
+    buttons:[{label:'Importa', cls:'primary', onClick: async m => {
+      const nuovo = leggiBackup(m.querySelector('#imT').value);
+      if (!nuovo){ toast('Non è un backup di Patrimonio'); return true; }
+      const prima = clone(D);
+      backupLocale();
+      if (SY.mode === 'cloud') await archivia(prima);
+      D = nuovo; uiOff = 0; filtro = null; meseSel = null;
+      salva(); renderAll(); vaiTab('andamento');
+      toast('Dati importati', {label:'Annulla', fn:() => { D = prima; salva(); renderAll(); }});
+    }}]});
+}
+function azzera(){
+  modal({title:'Azzera tutto',
+    body:`<p>Cancello conti, movimenti e impostazioni${SY.mode === 'cloud' ? ' anche nel cloud. La versione attuale resta tra le precedenti' : ''}.</p>
+      <label>Per confermare scrivi <b>AZZERA</b><input id="azT" autocomplete="off" autocapitalize="characters"></label>`,
+    buttons:[{label:'Azzera', cls:'danger', onClick: async m => {
+      if (m.querySelector('#azT').value.trim().toUpperCase() !== 'AZZERA'){ toast('Scrivi AZZERA per confermare'); return true; }
+      const prima = clone(D);
+      backupLocale();
+      if (SY.mode === 'cloud') await archivia(prima);
+      D = clone(DEFAULT); uiOff = 0; filtro = null; meseSel = null;
+      salva(); renderAll();
+      toast('Dati azzerati', {label:'Annulla', fn:() => { D = prima; salva(); renderAll(); }});
+    }}]});
+}
+
+function infoSync(){
+  const testi = {
+    local: sb ? 'I dati sono salvati solo su questo dispositivo. Accedi in Altro per sincronizzarli.' : 'I dati sono salvati solo su questo dispositivo.',
+    sync:'Sto controllando se ci sono novità nel cloud.',
+    saving:'Sto salvando le ultime modifiche nel cloud.',
+    ok:'Tutto salvato nel cloud.',
+    offline:'Sei offline: le modifiche restano sul dispositivo e le salvo appena torna la connessione.',
+    errore:'Il salvataggio nel cloud non è riuscito. Le modifiche sono al sicuro sul dispositivo e riprovo da solo.',
+    conflitto:'Ci sono due versioni diverse: scegli quale tenere.'
+  };
+  const err = (SY.stato === 'errore' && SY.lastErr) ? `<p class="note">Dettaglio: ${esc(SY.lastErr.message || SY.lastErr.code || String(SY.lastErr))}</p>` : '';
+  const puoRiprovare = SY.mode === 'cloud' && SY.uid && !SY.conflict;
+  modal({title:'Salvataggio', body:`<p>${esc(testi[SY.stato] || '')}</p>${err}`,
+    buttons: puoRiprovare ? [{label:'Sincronizza adesso', cls:'primary', onClick: async () => { SY.err = 0; if (SY.dirty) await push(); else await pull(); }}] : []});
+}
+
+/* =========================================================
+   Eventi
+   ========================================================= */
+function vaiTab(t){
+  tabAttiva = t;
+  $$('.tab').forEach(s => s.classList.toggle('on', s.id === 'tab-' + t));
+  $$('.tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  window.scrollTo(0, 0);
+  if (t === 'andamento') paintGrafici(calcola());
+}
+
+function scorri(n){
+  if (!D.rolling) return;
+  const k = shift(meseOggi(), uiOff + n);
+  if (n > 0 && shift(k, clamp(num(D.nVista)||12, 2, 48) - 1) > LIMITE_FUTURO){ toast('Oltre dicembre 2030 non vado'); return; }
+  if (k < meseOggi() && !(D.snap && D.snap[k])){ toast('Più indietro non ci sono saldi confermati'); return; }
+  uiOff += n;
+  meseSel = null;
+  paint();
+  renderFiltro();
+}
+
+function elimina(arr, i, rerender, cosa){
+  const tolto = D[arr].splice(i, 1)[0];
+  if (!tolto) return;
+  salva(); rerender(); paint();
+  toast(cosa || 'Eliminato', {label:'Annulla', fn:() => { D[arr].splice(i, 0, tolto); salva(); rerender(); paint(); }});
+}
+
+document.addEventListener('click', e => {
+  const tb = e.target.closest('.tabbar button');
+  if (tb){ vaiTab(tb.dataset.tab); return; }
+  const b = e.target.closest('[data-act]');
+  if (!b) return;
+  const act = b.dataset.act, i = +b.dataset.i;
+  switch (act){
+    case 'zoom': {
+      zoomTipo = b.dataset.z;
+      $('#ovl').classList.remove('hidden'); document.body.classList.add('noscroll');
+      paintZoom();
+      break;
+    }
+    case 'chiudiZoom': zoomTipo = null; $('#ovl').classList.add('hidden'); document.body.classList.remove('noscroll'); break;
+    case 'scorri': scorri(+b.dataset.n); break;
+    case 'oggi': uiOff = 0; meseSel = null; paint(); renderFiltro(); break;
+    case 'aggiornaSaldi': apriAggiornaSaldi(); break;
+    case 'stipOk': salvaStip(); break;
+    case 'stipRinvia': rinviaStip(); break;
+    case 'addConto': {
+      D.conti.push({n:'', v:0, t:'operativo'}); salva(); renderConti(); paint();
+      const ins = $$('#conti [data-f="n"]'); const last = ins.find(x => +x.dataset.conto === D.conti.length-1); if (last) last.focus();
+      break;
+    }
+    case 'delConto': elimina('conti', i, renderConti, 'Conto eliminato'); break;
+    case 'addRic': {
+      D.rics.push({n:'', g:1, v:0, da:meseCorr(), a:shift(meseCorr(), 11)}); salva(); renderRics(); paint();
+      const el = $(`#rics [data-ric="${D.rics.length-1}"][data-f="n"]`); if (el) el.focus();
+      break;
+    }
+    case 'delRic': elimina('rics', i, renderRics, 'Spesa eliminata'); break;
+    case 'addMov': {
+      const nuovo = {n:'', m:filtro || meseCorr(), v:0, s:-1, g:15, cc:false};
+      D.movs.push(nuovo); ordinaMovs(); salva(); renderMovs(); paint();
+      const idx = D.movs.indexOf(nuovo);
+      const el = $(`#movs [data-mov="${idx}"][data-f="n"]`); if (el){ el.focus(); el.scrollIntoView({block:'center'}); }
+      break;
+    }
+    case 'delMov': elimina('movs', i, renderMovs, 'Voce eliminata'); break;
+    case 'dupMov': {
+      const m = D.movs[i]; if (!m) break;
+      const c = clone(m); c.m = shift(c.m, 1);
+      D.movs.push(c); ordinaMovs(); salva(); renderMovs(); paint();
+      toast('Copiata a ' + labMese(c.m), filtro && filtro !== c.m ? {label:'Mostra', fn:() => { filtro = c.m; renderMovs(); }} : null);
+      break;
+    }
+    case 'segno': {
+      const m = D.movs[i]; if (!m) break;
+      const s = -segno(m); m.s = s; m.v = s * Math.abs(num(m.v));
+      salva(); renderMovs(); paint();
+      break;
+    }
+    case 'cc': {
+      const m = D.movs[i]; if (!m) break;
+      m.cc = !m.cc; salva();
+      b.classList.toggle('on', m.cc); b.setAttribute('aria-pressed', m.cc);
+      paint();
+      break;
+    }
+    case 'esporta': esporta(); break;
+    case 'copia': copia(); break;
+    case 'importa': importa(); break;
+    case 'storia': apriStoria(); break;
+    case 'reset': azzera(); break;
+    case 'logout': esci(); break;
+    case 'accedi': try { localStorage.removeItem(LOCAL_FLAG); } catch(err){} mostraLogin(); break;
+    case 'soloLocale': {
+      try { localStorage.setItem(LOCAL_FLAG, '1'); } catch(err){}
+      const c = leggiCache();
+      SY.mode = 'local'; SY.uid = null;
+      D = (c && !c.uid && c.D) ? normalizza(c.D) : clone(DEFAULT);
+      nascondiLogin(); renderAll(); statoSync('local');
+      break;
+    }
+    case 'syncInfo': infoSync(); break;
+  }
+});
+
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset.k){
+    const k = t.dataset.k;
+    let v = num(t.value);
+    if (k === 'gStart') v = clamp(Math.round(v), 0, 31);
+    if (k === 'gCC' || k === 'gStip') v = clamp(Math.round(v) || 1, 1, 31);
+    if (k === 'nVista') v = clamp(Math.round(v) || 12, 2, 48);
+    if (k === 'mediaMesi') v = clamp(Math.round(v) || 3, 1, 12);
+    D[k] = v; salva(); paint();
+    if (k === 'nVista') renderFiltro();
+    return;
+  }
+  if (t.dataset.conto !== undefined){
+    const c = D.conti[+t.dataset.conto]; if (!c) return;
+    if (t.dataset.f === 'n') c.n = t.value;
+    else if (t.dataset.f === 'v') c.v = num(t.value);
+    else return;
+    salva(); paint(); return;
+  }
+  if (t.dataset.ric !== undefined){
+    const r = D.rics[+t.dataset.ric]; if (!r) return;
+    if (t.dataset.f === 'n') r.n = t.value;
+    else if (t.dataset.f === 'v') r.v = Math.abs(num(t.value));
+    else if (t.dataset.f === 'g') r.g = clamp(Math.round(num(t.value)) || 1, 1, 31);
+    else return;
+    salva(); paint(); return;
+  }
+  if (t.dataset.mov !== undefined){
+    const m = D.movs[+t.dataset.mov]; if (!m) return;
+    if (t.dataset.f === 'n') m.n = t.value;
+    else if (t.dataset.f === 'v'){ const s = segno(m); m.v = s * Math.abs(num(t.value)); m.s = s; }
+    else if (t.dataset.f === 'g') m.g = clamp(Math.round(num(t.value)) || 15, 1, 31);
+    else return;
+    salva(); paint(); return;
+  }
+  if (t.dataset.ccm !== undefined){
+    const v = num(t.value);
+    if (v) D.ccm[t.dataset.ccm] = v; else delete D.ccm[t.dataset.ccm];
+    salva(); paint(); return;
+  }
+});
+
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.sw){
+    D[t.dataset.sw] = t.checked;
+    if (t.dataset.sw === 'rolling'){ uiOff = 0; meseSel = null; salva(); renderAll(); }
+    else { salva(); paint(); }
+    return;
+  }
+  if (t.dataset.km){
+    const k = t.dataset.km;
+    D[k] = t.value;
+    if (k === 'start' && D.end && D.end < D.start) D.end = shift(D.start, 11);
+    if (k === 'end' && D.start && D.end < D.start) D.start = D.end;
+    if (k === 'start' && !D.end) D.end = shift(D.start, 11);
+    if (k === 'end' && !D.start) D.start = meseOggi();
+    salva();
+    if (k === 'start' || k === 'end'){ meseSel = null; renderAll(); } else paint();
+    return;
+  }
+  if (t.dataset.conto !== undefined && t.dataset.f === 't'){
+    const c = D.conti[+t.dataset.conto]; if (!c) return;
+    c.t = t.value; salva(); renderConti(); paint(); return;
+  }
+  if (t.dataset.ric !== undefined && (t.dataset.f === 'da' || t.dataset.f === 'a')){
+    const r = D.rics[+t.dataset.ric]; if (!r) return;
+    r[t.dataset.f] = t.value;
+    if (r.a < r.da){ if (t.dataset.f === 'da') r.a = r.da; else r.da = r.a; }
+    salva(); renderRics(); paint(); return;
+  }
+  if (t.dataset.mov !== undefined && t.dataset.f === 'm'){
+    const m = D.movs[+t.dataset.mov]; if (!m) return;
+    m.m = t.value; salva(); renderMovs(); paint();
+    if (filtro && m.m !== filtro) toast('Spostata a ' + labMese(m.m), {label:'Mostra', fn:() => { filtro = m.m; renderMovs(); }});
+    return;
+  }
+  if (t.id === 'selMese'){ meseSel = t.value; paintGrafici(calcola()); return; }
+  if (t.id === 'filtroMese'){ filtro = t.value; renderMovs(); return; }
+});
+
+$('#loginForm').addEventListener('submit', e => { e.preventDefault(); login($('#lEmail').value, $('#lPw').value); });
+
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (zoomTipo){ zoomTipo = null; $('#ovl').classList.add('hidden'); document.body.classList.remove('noscroll'); }
+  else if (modalCorrente && !modalCorrente.locked) chiudiModal();
+});
+
+let resizeT = null;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeT);
+  resizeT = setTimeout(() => { const R = calcola(); if (tabAttiva === 'andamento') paintGrafici(R); if (zoomTipo) paintZoom(R); }, 150);
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (SY.mode !== 'cloud' || !SY.uid) return;
+  if (document.visibilityState === 'hidden'){ if (SY.dirty) push(); }
+  else {
+    if (SY.dirty) push(); else pull();
+    // il mese potrebbe essere cambiato mentre l'app era aperta
+    paint();
+  }
+});
+window.addEventListener('online', () => {
+  if (SY.mode !== 'cloud') return;
+  if (!SY.uid) riprovaCloud();
+  else if (SY.dirty) { SY.err = 0; push(); } else pull();
+});
+window.addEventListener('offline', () => { if (SY.mode === 'cloud') statoSync('offline'); });
+
+/* =========================================================
+   Avvio
+   ========================================================= */
+function registraSW(){
+  if (!('serviceWorker' in navigator)) return;
+  if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') return;
+  navigator.serviceWorker.register('sw.js').catch(e => console.warn('sw', e));
+}
+
+async function boot(){
+  const c = leggiCache();
+  if (sb && !soloLocale()){
+    D = (c && c.D) ? normalizza(c.D) : clone(DEFAULT);
+    let session = null, err = null;
+    try { const r = await sb.auth.getSession(); session = r.data && r.data.session; err = r.error; }
+    catch(e){ err = e; }
+    if (session){
+      await entraCloud(session);
+    } else if (c && c.uid && (!navigator.onLine || (err && erroreRete(err)))){
+      // offline con un accesso già fatto: lavoro sulla copia del dispositivo
+      SY.mode = 'cloud'; SY.uid = c.uid; SY.email = c.email || ''; SY.ver = c.ver == null ? null : c.ver; SY.dirty = !!c.dirty;
+      renderAll(); statoSync('offline');
+    } else {
+      renderAll(); statoSync('local'); mostraLogin();
+    }
+    sb.auth.onAuthStateChange((evento, sessione) => {
+      if (evento === 'SIGNED_OUT' && SY.mode === 'cloud' && SY.uid){
+        SY.mode = 'local'; SY.uid = null; SY.ver = null; SY.dirty = false;
+        try { localStorage.removeItem(CACHE_KEY); } catch(e){}
+        D = clone(DEFAULT); renderAll(); statoSync('local'); mostraLogin();
+      }
+    });
+  } else {
+    SY.mode = 'local';
+    D = (c && c.D && (!c.uid || !sb)) ? normalizza(c.D) : clone(DEFAULT);
+    renderAll(); statoSync('local');
+  }
+  registraSW();
+}
+
+boot();

@@ -1,0 +1,42 @@
+# Tiene sveglio il database gratuito di Supabase (si mette in pausa dopo 7 giorni senza uso)
+# e impedisce a GitHub di spegnere questo controllo dopo 60 giorni senza modifiche al repository.
+name: keepalive
+
+on:
+  schedule:
+    - cron: '23 5 */3 * *'   # ogni 3 giorni, alle 5:23 UTC
+  workflow_dispatch: {}
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ping al database
+        run: |
+          URL=$(grep -oP "SUPABASE_URL:\s*'\K[^']*" config.js || true)
+          KEY=$(grep -oP "SUPABASE_KEY:\s*'\K[^']*" config.js || true)
+          if [ -z "$URL" ] || [ -z "$KEY" ]; then
+            echo "config.js non compilato: salto il ping."
+            exit 0
+          fi
+          for i in 1 2 3; do
+            if curl -fsS -X POST "$URL/rest/v1/rpc/ping" \
+                 -H "apikey: $KEY" -H "Content-Type: application/json" -d '{}'; then
+              echo; echo "Database sveglio."; exit 0
+            fi
+            echo "Tentativo $i non riuscito, riprovo tra 20 secondi."; sleep 20
+          done
+          echo "Il database non risponde: controlla che il progetto Supabase non sia in pausa."
+          exit 1
+
+      - name: Tengo attivo questo controllo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/keepalive.yml/enable" || true
