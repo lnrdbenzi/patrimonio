@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.7.0';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -147,7 +147,7 @@ const LESSICO = {
     kOp:'Operativo oggi', kRis:'Riserva oggi', kMin:'Fine mese più bassa', kRisA:'Riserva a',
     vOk:'La riserva resta intatta', vCarta:'La carta copre', vA1:'Alert 1', vA2:'Alert 2', vBust:'Vai sotto zero',
     bT:'Aggiorna i saldi di', bP:'Scrivi quanto hai sui conti oggi. Da qui calcolo quanto hai speso davvero il mese scorso e correggo il ritmo.',
-    bBtn:'Aggiorna saldi', sOk:'Salvato', sSave:'Salvo…', tSaldi:'Saldi confermati'
+    bBtn:'Aggiorna saldi', sOk:'Salvato', sSave:'Salvo…', tSaldi:'Saldi confermati', bSpesa:'− Spesa di oggi'
   },
   claudio: {
     hAnd:'Come va, mese per mese', hMese:'Uno sguardo dentro il mese', hInv:'I tuoi investimenti',
@@ -162,7 +162,7 @@ const LESSICO = {
     kOp:'Erario vivo', kRis:'Tesoro serbato', kMin:"L'abisso del mese", kRisA:'Il tesoro a',
     vOk:'Il tesoro serbato permane intatto, saldo come travertino', vCarta:'Il credito sorregge', vA1:'Primo presagio', vA2:'Secondo presagio', vBust:'Precipiti oltre lo zero',
     bT:'Rendi conto degli erari di', bP:'Scolpisci i saldi del giorno: misurerò il vero dispendio della luna trascorsa e ne correggerò il passo.',
-    bBtn:'Scolpisci i saldi', sOk:'Inciso', sSave:'Incido…', tSaldi:'Saldi scolpiti nella pietra'
+    bBtn:'Scolpisci i saldi', sOk:'Inciso', sSave:'Incido…', tSaldi:'Saldi scolpiti nella pietra', bSpesa:'− Dispendio odierno'
   },
   zohran: {
     tAnd:'Trend', hAnd:'Il trend', hMese:'Zoom sul mese', hInv:'Investimenti, stonks',
@@ -782,7 +782,7 @@ function salvaSnap(){
     const reale = s.op + s.ris;
     const scarto = sp.prevFine - reale;
     const [py,pm] = prev.split('-').map(Number);
-    const gg = giorniMese(py, pm);
+    const gg = Math.max(1, giorniMese(py, pm) - clamp(num(sp.g), 0, giorniMese(py, pm)));   // giorni davvero previsti
     const ordinario = Math.max(0, num(sp.outMens != null ? sp.outMens : D.outMens) + scarto*(365/12)/gg);
     D.chiusure[prev] = {previsto:sp.prevFine, reale, scarto, ordinario};
     chiuso = prev;
@@ -1412,6 +1412,14 @@ document.addEventListener('click', e => {
       break;
     }
     case 'delRic': elimina('rics', i, renderRics, 'Spesa eliminata'); break;
+    case 'addOggi': {
+      const oggi = new Date(), mc = meseCorr();
+      const nuovo = {n:'', m:mc, v:0, s:-1, g:mc === meseOggi() ? oggi.getDate() : 15, cc:false};
+      D.movs.push(nuovo); ordinaMovs(); filtro = mc; salva(); renderMovs(); paint();
+      const idx = D.movs.indexOf(nuovo);
+      const el = $(`#movs [data-mov="${idx}"][data-f="n"]`); if (el){ el.scrollIntoView({block:'center'}); el.focus(); }
+      break;
+    }
     case 'addMov': {
       const nuovo = {n:'', m:filtro || meseCorr(), v:0, s:-1, g:15, cc:false};
       D.movs.push(nuovo); ordinaMovs(); salva(); renderMovs(); paint();
