@@ -436,3 +436,11 @@ html[data-tema="razionale"] .seg{border-radius:0}
 
 .stip .sl{flex:1 1 120px;font-size:11.5px}
 .stip .sl input{margin-top:3px;text-align:right}
+
+/* voce appena creata: stesso aspetto del pulsante che l'ha creata */
+.item.nuovo{background:var(--op);border:0;border-radius:12px;padding:12px;margin:8px 0;box-shadow:0 0 0 3px var(--op-soft)}
+.item.nuovo .nuovo-t{color:var(--ontop);font-size:12px;font-weight:700;letter-spacing:.04em;margin:0 0 8px}
+.item.nuovo .gg,.item.nuovo .stato{color:var(--ontop)}
+.item.nuovo+.item{border-top:0}
+html[data-tema="razionale"] .item.nuovo{border-radius:0}
+html[data-tema="razionale"] .item.nuovo .nuovo-t{text-transform:uppercase;letter-spacing:.14em}

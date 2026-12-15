@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.11.0';
+const APP_VERSION = '1.12.0';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -147,7 +147,7 @@ const LESSICO = {
     kOp:'Operativo oggi', kRis:'Riserva oggi', kMin:'Fine mese più bassa', kRisA:'Riserva a',
     vOk:'La riserva resta intatta', vCarta:'La carta copre', vA1:'Alert 1', vA2:'Alert 2', vBust:'Vai sotto zero',
     bT:'Aggiorna i saldi di', bP:'Scrivi quanto hai sui conti oggi. Da qui calcolo quanto hai speso davvero il mese scorso e correggo il ritmo.',
-    bBtn:'Aggiorna saldi', sOk:'Salvato', sSave:'Salvo…', tSaldi:'Saldi confermati', bSpesa:'− Spesa di oggi'
+    bBtn:'Aggiorna saldi', sOk:'Salvato', sSave:'Salvo…', tSaldi:'Saldi confermati', bSpesa:'− Spesa di oggi', nuova:'Nuova voce: scrivi descrizione e importo'
   },
   claudio: {
     hAnd:'Come va, mese per mese', hMese:'Uno sguardo dentro il mese', hInv:'I tuoi investimenti',
@@ -162,7 +162,7 @@ const LESSICO = {
     kOp:'Erario vivo', kRis:'Tesoro serbato', kMin:"L'abisso del mese", kRisA:'Il tesoro a',
     vOk:'Il tesoro serbato permane intatto, saldo come travertino', vCarta:'Il credito sorregge', vA1:'Primo presagio', vA2:'Secondo presagio', vBust:'Precipiti oltre lo zero',
     bT:'Rendi conto degli erari di', bP:'Scolpisci i saldi del giorno: misurerò il vero dispendio della luna trascorsa e ne correggerò il passo.',
-    bBtn:'Scolpisci i saldi', sOk:'Inciso', sSave:'Incido…', tSaldi:'Saldi scolpiti nella pietra', bSpesa:'− Dispendio odierno'
+    bBtn:'Scolpisci i saldi', sOk:'Inciso', sSave:'Incido…', tSaldi:'Saldi scolpiti nella pietra', bSpesa:'− Dispendio odierno', nuova:'Nuovo dispendio: nominalo e pesalo'
   },
   zohran: {
     tAnd:'Trend', hAnd:'Il trend', hMese:'Zoom sul mese', hInv:'Investimenti, stonks',
@@ -214,7 +214,7 @@ function renderTemi(){
 let D = clone(DEFAULT);
 
 /* stato dell'interfaccia (non salvato) */
-let uiOff = 0, meseSel = null, filtro = null, tabAttiva = 'andamento', zoomTipo = null, invAperto = false;
+let uiOff = 0, meseSel = null, filtro = null, tabAttiva = 'andamento', zoomTipo = null, invAperto = false, movNuovo = null;
 
 /* =========================================================
    Motore
@@ -989,7 +989,8 @@ function renderMovs(){
   D.movs.forEach((m,i) => {
     if (filtro && m.m !== filtro) return;
     const neg = segno(m) < 0;
-    h += `<div class="item" id="mov-${i}">
+    const nuovo = m === movNuovo;
+    h += `<div class="item${nuovo ? ' nuovo' : ''}" id="mov-${i}">${nuovo ? `<div class="nuovo-t">${esc(T('nuova'))}</div>` : ''}
       <input class="nome" value="${esc(m.n)}" data-mov="${i}" data-f="n" placeholder="Descrizione" autocomplete="off">
       <div class="r2">
         <select data-mov="${i}" data-f="m" aria-label="Mese">${optMesi(m.m)}</select>
@@ -1423,6 +1424,7 @@ function infoSync(){
    Eventi
    ========================================================= */
 function vaiTab(t){
+  if (t !== tabAttiva && movNuovo){ movNuovo = null; renderMovs(); }
   tabAttiva = t;
   $$('.tab').forEach(s => s.classList.toggle('on', s.id === 'tab-' + t));
   $$('.tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
@@ -1482,6 +1484,7 @@ document.addEventListener('click', e => {
     case 'addOggi': {
       const oggi = new Date(), mc = meseCorr();
       const nuovo = {n:'', m:mc, v:0, s:-1, g:mc === meseOggi() ? oggi.getDate() : 15, cc:false};
+      movNuovo = nuovo;
       D.movs.push(nuovo); ordinaMovs(); filtro = mc; salva(); renderMovs(); paint();
       const idx = D.movs.indexOf(nuovo);
       const el = $(`#movs [data-mov="${idx}"][data-f="n"]`); if (el){ el.scrollIntoView({block:'center'}); el.focus(); }
@@ -1489,6 +1492,7 @@ document.addEventListener('click', e => {
     }
     case 'addMov': {
       const nuovo = {n:'', m:filtro || meseCorr(), v:0, s:-1, g:15, cc:false};
+      movNuovo = nuovo;
       D.movs.push(nuovo); ordinaMovs(); salva(); renderMovs(); paint();
       const idx = D.movs.indexOf(nuovo);
       const el = $(`#movs [data-mov="${idx}"][data-f="n"]`); if (el){ el.focus(); el.scrollIntoView({block:'center'}); }
