@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -83,7 +83,8 @@ const DEFAULT = {
   rolling:true, nVista:12, start:'', end:'',
   autoRitmo:true, mediaMesi:3,
   gStart:1, ccm:{}, snap:{}, chiusure:{},
-  rics:[], movs:[]
+  rics:[], movs:[],
+  tema:'scuro', rendOn:false, rend:4
 };
 
 function normalizza(o){
@@ -109,12 +110,96 @@ function normalizza(o){
   d.mediaMesi = clamp(d.mediaMesi || 3, 1, 12);
   for (const k of ['savDa','savA','rebDa','start','end']) if (!okMese(d[k])) d[k] = '';
   d.cc = !!d.cc; d.reb = !!d.reb; d.rolling = d.rolling !== false; d.autoRitmo = d.autoRitmo !== false;
+  d.tema = TEMI[d.tema] ? d.tema : 'scuro';
+  d.rendOn = !!d.rendOn; d.rend = clamp(num(d.rend), -50, 50);
   for (const k of Object.keys(d.ccm)) { if (!okMese(k)) delete d.ccm[k]; else d.ccm[k] = num(d.ccm[k]); }
   // chiavi della versione artifact che qui non servono
   for (const k of ['off','filtro','filtroInit','chiuse','gPac']) delete d[k];
   return d;
 }
 function haDati(d){ return d.conti.some(c => num(c.v) !== 0) || d.movs.length > 0 || d.rics.length > 0; }
+
+/* =========================================================
+   Temi e lessico
+   ========================================================= */
+const TEMI = {
+  scuro:     {nome:'Scuro',     ico:['#0f1115','#5b8def','#3ecf8e','#f2b749']},
+  chiaro:    {nome:'Chiaro',    ico:['#f2f3f5','#2f6fdb','#15925b','#bf830a']},
+  claudio:   {nome:'Claudio',   ico:['#f5f4ee','#c45f3e','#5d7b4c','#b0832a']},
+  razionale: {nome:'Razionale', ico:['#e4d9c2','#1d1a16','#a5712a','#9b2a24']},
+  zohran:    {nome:'Zohran',    ico:['#1b37c9','#ffc21a','#ffffff','#e2231a']},
+  donald:    {nome:'Donald',    ico:['#0b0b0c','#d4af37','#f6f1e3','#f0d27c']}
+};
+const LESSICO = {
+  base: {
+    titolo:'Patrimonio', tAnd:'Andamento', tMesi:'Mesi', tMov:'Movimenti', tConti:'Conti', tAltro:'Altro',
+    hAnd:'Andamento mensile', hMese:'Dentro il mese',
+    kOp:'Operativo oggi', kRis:'Riserva oggi', kMin:'Fine mese più bassa', kRisA:'Riserva a',
+    vOk:'La riserva resta intatta', vCarta:'La carta copre', vA1:'Alert 1', vA2:'Alert 2', vBust:'Vai sotto zero',
+    bT:'Aggiorna i saldi di', bP:'Scrivi quanto hai sui conti oggi. Da qui calcolo quanto hai speso davvero il mese scorso e correggo il ritmo.',
+    bBtn:'Aggiorna saldi', sOk:'Salvato', sSave:'Salvo…', tSaldi:'Saldi confermati'
+  },
+  claudio: {
+    hAnd:'Come va, mese per mese', hMese:'Uno sguardo dentro il mese',
+    kOp:'Disponibile oggi', kRis:'Riserva', kMin:'Il fine mese più stretto',
+    vOk:'Bene: la riserva resta intatta', vCarta:'La carta, con calma, copre', vA1:'Un punto da guardare', vA2:'Un punto delicato', vBust:'Qui si va sotto zero',
+    bT:'Un momento per i saldi di', bP:"Dimmi quanto c'è sui conti oggi: lo confronto con quello che avevo previsto e aggiusto il ritmo, senza fretta.",
+    bBtn:'Aggiorniamo i saldi', sOk:'Al sicuro', tSaldi:'Fatto: saldi aggiornati'
+  },
+  razionale: {
+    titolo:'Il Patrimonio', tAnd:'Il Corso', tMesi:'Le Lune', tMov:'I Flussi', tConti:'Gli Erari', tAltro:"L'Oltre",
+    hAnd:'Il corso delle lune', hMese:'Entro la luna',
+    kOp:'Erario vivo', kRis:'Tesoro serbato', kMin:"L'abisso del mese", kRisA:'Il tesoro a',
+    vOk:'Il tesoro serbato permane intatto, saldo come travertino', vCarta:'Il credito sorregge', vA1:'Primo presagio', vA2:'Secondo presagio', vBust:'Precipiti oltre lo zero',
+    bT:'Rendi conto degli erari di', bP:'Scolpisci i saldi del giorno: misurerò il vero dispendio della luna trascorsa e ne correggerò il passo.',
+    bBtn:'Scolpisci i saldi', sOk:'Inciso', sSave:'Incido…', tSaldi:'Saldi scolpiti nella pietra'
+  },
+  zohran: {
+    tAnd:'Trend', hAnd:'Il trend', hMese:'Zoom sul mese',
+    kOp:'Cash ora', kRis:'Riserva', kMin:'Il mese più tirato',
+    vOk:'Riserva intatta, tutto sotto controllo', vCarta:'La carta ti para', vA1:'Occhio', vA2:'Red flag', vBust:'Sotto zero, non ci siamo',
+    bT:'Check dei saldi di', bP:'Due minuti: metti i saldi di oggi e ricalibro il ritmo. Facile.',
+    tSaldi:'Saldi aggiornati, top'
+  },
+  donald: {
+    tAnd:'Numeri', tMov:'Deals',
+    hAnd:'Numeri incredibili', hMese:'Il mese, giorno per giorno',
+    kOp:'Liquidità', kRis:"Riserva d'oro", kMin:'Il mese più duro',
+    vOk:'Riserva intatta. Gestione perfetta, la migliore', vCarta:'La carta copre, grande deal:', vA1:'Problema', vA2:'Problema serio', vBust:'Disastro totale, sotto zero',
+    bT:'Tempo di contare i soldi di', bP:'Saldi di oggi, subito. Numeri veri: nessuno li conta meglio.',
+    bBtn:'Contiamo i soldi', sOk:'Salvato. Perfetto', tSaldi:'Saldi confermati. Tremendo.'
+  }
+};
+function T(k){ const l = LESSICO[D.tema]; return (l && l[k]) || LESSICO.base[k] || k; }
+
+function faviconTema(t){
+  const c = TEMI[t].ico;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="${c[0]}"/>`
+    + `<path d="M120 340 L200 270 L270 300 L392 180" fill="none" stroke="${c[1]}" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>`
+    + `<path d="M120 372 L392 372" stroke="${c[2]}" stroke-width="18" stroke-linecap="round" opacity=".85"/>`
+    + `<circle cx="392" cy="180" r="30" fill="${c[3]}"/></svg>`;
+  let link = document.querySelector('link[rel="icon"]');
+  if (!link){ link = document.createElement('link'); link.rel = 'icon'; document.head.appendChild(link); }
+  link.type = 'image/svg+xml';
+  link.href = 'data:image/svg+xml,' + encodeURIComponent(svg);
+}
+let temaApplicato = null;
+function applicaTema(){
+  const t = TEMI[D.tema] ? D.tema : 'scuro';
+  document.documentElement.dataset.tema = t;
+  $$('[data-t]').forEach(el => { el.textContent = T(el.dataset.t); });
+  document.title = T('titolo');
+  if (temaApplicato !== t){
+    const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', TEMI[t].ico[0]);
+    faviconTema(t);
+    temaApplicato = t;
+    if (SY.stato) statoSync(SY.stato);
+  }
+}
+function renderTemi(){
+  $('#temi').innerHTML = Object.entries(TEMI).map(([k,v]) => `<button class="tema${k === D.tema ? ' on' : ''}" data-act="tema" data-v="${k}" aria-pressed="${k === D.tema}">
+    <span class="sw3"><i style="background:${v.ico[0]}"></i><i style="background:${v.ico[1]}"></i><i style="background:${v.ico[3]}"></i></span>${esc(v.nome)}</button>`).join('');
+}
 
 let D = clone(DEFAULT);
 
@@ -149,6 +234,7 @@ function calcola(){
   const righe = [];
   let carry = 0;
   const GGM = 365/12;
+  const fd = D.rendOn ? Math.pow(1 + num(D.rend)/100, 1/365) : 1;
 
   mesiDa(P0, nMesi(P0, fine())).forEach((m, idx) => {
     const N = giorniMese(m.y, m.m);
@@ -182,6 +268,7 @@ function calcola(){
     const serie = [{g:from, v:bal, disp:bal+ris, raw}];
     for (let g = from+1; g <= N; g++){
       bal -= dOut + dSav; raw -= dOut + dSav; inv += dSav;
+      if (fd !== 1) inv *= fd;
       const qui = ev.filter(e => e.g === g);
       for (const e of qui){ bal += e.v; raw += e.v; }
       if (bal < 0){ const q = Math.min(-bal, Math.max(0, num(D.plafCC) - usatoCC)); usatoCC += q; bal += q; }
@@ -230,7 +317,7 @@ function griglia(mn, mx, Y, P, W, fs){
   for (const v of livelli(mn, mx)){
     const y = Y(v).toFixed(1);
     const zero = v === 0, tondo = v !== 0 && v % 5000 === 0;
-    const col = zero ? 'var(--bad)' : (tondo ? 'var(--dim)' : 'var(--line)');
+    const col = zero ? 'var(--bad)' : (tondo ? 'var(--dim)' : 'var(--grid)');
     g += `<line x1="${P.l}" y1="${y}" x2="${W-P.r}" y2="${y}" stroke="${col}" stroke-width="${zero?1.6:(tondo?1.2:1)}" opacity="${zero?.85:(tondo?.45:1)}"${zero?' stroke-dasharray="5 3"':''}/>`
       + `<text x="${P.l-6}" y="${(+y+4).toFixed(1)}" fill="${zero?'var(--bad)':(tondo?'var(--txt)':'var(--dim)')}" font-size="${fs}" font-weight="${zero||tondo?600:400}" text-anchor="end">${eur(v)}</text>`;
   }
@@ -403,10 +490,10 @@ function paintKpi(R){
   for (const r of R.righe) if (r.op < minR.op) minR = r;
   const fin = R.righe[R.righe.length-1];
   $('#kpis').innerHTML = `
-    <div class="kpi"><div class="l">Operativo oggi</div><div class="v">${eur(opOggi)} €</div></div>
-    <div class="kpi"><div class="l">Riserva oggi</div><div class="v" style="color:var(--ris)">${eur(risOggi)} €</div></div>
-    <div class="kpi"><div class="l">Fine mese più bassa</div><div class="v ${minR.op < 50 ? 'neg' : ''}">${eur(minR.op)} €</div><div class="s">${esc(minR.lab2)}</div></div>
-    <div class="kpi"><div class="l">Riserva a ${esc(fin.lab)}</div><div class="v" style="color:${fin.ris < risOggi - 0.5 ? 'var(--bad)' : 'var(--ris)'}">${eur(fin.ris)} €</div></div>`;
+    <div class="kpi"><div class="l">${esc(T('kOp'))}</div><div class="v">${eur(opOggi)} €</div></div>
+    <div class="kpi"><div class="l">${esc(T('kRis'))}</div><div class="v" style="color:var(--ris)">${eur(risOggi)} €</div></div>
+    <div class="kpi"><div class="l">${esc(T('kMin'))}</div><div class="v ${minR.op < 50 ? 'neg' : ''}">${eur(minR.op)} €</div><div class="s">${esc(minR.lab2)}</div></div>
+    <div class="kpi"><div class="l">${esc(T('kRisA'))} ${esc(fin.lab)}</div><div class="v" style="color:${fin.ris < risOggi - 0.5 ? 'var(--bad)' : 'var(--ris)'}">${eur(fin.ris)} €</div></div>`;
 }
 
 function paintVerdetto(R){
@@ -416,16 +503,16 @@ function paintVerdetto(R){
   const bust = R.righe.filter(r => r.op < 0);
   const carta = R.righe.filter(r => r.auto > 0);
   if (bust.length){
-    v.innerHTML = `<div class="warn">🔴 <b>Vai sotto zero</b> a ${bust.map(r => esc(r.lab) + ': ' + eur(r.op) + ' €').join(' · ')}.`
+    v.innerHTML = `<div class="warn">🔴 <b>${esc(T('vBust'))}</b> a ${bust.map(r => esc(r.lab) + ': ' + eur(r.op) + ' €').join(' · ')}.`
       + (toccata.length ? ` Prima hai consumato ${eur(toccata.reduce((s,r) => s + r.intacca, 0))} € di riserva.` : '') + `</div>`;
   } else if (dainv.length){
-    v.innerHTML = `<div class="warn">🟠 <b>Alert 2</b> · finita la riserva, intacchi gli investimenti per ${eur(dainv.reduce((s,r) => s + r.daInv, 0))} € a ${dainv.map(r => esc(r.lab)).join(', ')}.</div>`;
+    v.innerHTML = `<div class="warn">🟠 <b>${esc(T('vA2'))}</b> · finita la riserva, intacchi gli investimenti per ${eur(dainv.reduce((s,r) => s + r.daInv, 0))} € a ${dainv.map(r => esc(r.lab)).join(', ')}.</div>`;
   } else if (toccata.length){
-    v.innerHTML = `<div class="warn">🟡 <b>Alert 1</b> · intacchi la riserva per ${eur(toccata.reduce((s,r) => s + r.intacca, 0))} € a ${toccata.map(r => esc(r.lab)).join(', ')}.</div>`;
+    v.innerHTML = `<div class="warn">🟡 <b>${esc(T('vA1'))}</b> · intacchi la riserva per ${eur(toccata.reduce((s,r) => s + r.intacca, 0))} € a ${toccata.map(r => esc(r.lab)).join(', ')}.</div>`;
   } else if (carta.length){
-    v.innerHTML = `<div class="ok">✅ La riserva resta intatta: ${eur(sommaTipo('riserva'))} €. <span style="color:var(--op)">La carta copre ${eur(carta.reduce((s,r) => s + r.auto, 0))} € a ${carta.map(r => esc(r.lab)).join(', ')}.</span></div>`;
+    v.innerHTML = `<div class="ok">✅ ${esc(T('vOk'))}: ${eur(sommaTipo('riserva'))} €. <span style="color:var(--op)">${esc(T('vCarta'))} ${eur(carta.reduce((s,r) => s + r.auto, 0))} € a ${carta.map(r => esc(r.lab)).join(', ')}.</span></div>`;
   } else {
-    v.innerHTML = `<div class="ok">✅ La riserva resta intatta: ${eur(sommaTipo('riserva'))} €.</div>`;
+    v.innerHTML = `<div class="ok">✅ ${esc(T('vOk'))}: ${eur(sommaTipo('riserva'))} €.</div>`;
   }
 }
 
@@ -544,9 +631,9 @@ function paintChiusura(){
   $('#badgeConti').classList.toggle('hidden', !!sn || !D.rolling);
   if (!D.rolling){ ch.innerHTML = ''; return; }
   if (!sn){
-    ch.innerHTML = `<div class="banner"><b>Aggiorna i saldi di ${esc(labMese(mc))}</b>
-      <p>Scrivi quanto hai sui conti oggi. Da qui calcolo quanto hai speso davvero il mese scorso e correggo il ritmo.</p>
-      <button class="btn primary wide" data-act="aggiornaSaldi">Aggiorna saldi</button></div>`;
+    ch.innerHTML = `<div class="banner"><b>${esc(T('bT'))} ${esc(labMese(mc))}</b>
+      <p>${esc(T('bP'))}</p>
+      <button class="btn primary wide" data-act="aggiornaSaldi">${esc(T('bBtn'))}</button></div>`;
     return;
   }
   let h = `<div class="riga"><span>Saldi di ${esc(labMese(mc))} confermati al giorno ${sn.g}</span><button class="btn sm" data-act="aggiornaSaldi">Aggiorna</button></div>`;
@@ -589,7 +676,7 @@ function salvaSnap(){
   salva();
   renderAll();
   if (chiuso) toast(labMese(chiuso) + ' chiuso: spesa ordinaria ' + eur(D.chiusure[chiuso].ordinario) + ' €/mese');
-  else toast('Saldi confermati');
+  else toast(T('tSaldi'));
 }
 
 function apriAggiornaSaldi(){
@@ -743,6 +830,7 @@ function renderScenario(){
     el.value = v || '';
   });
   $('#dateFisse').style.display = D.rolling ? 'none' : '';
+  $('#rendBox').style.display = D.rendOn ? '' : 'none';
 }
 
 function renderAccount(){
@@ -761,6 +849,8 @@ function renderAccount(){
 }
 
 function renderAll(){
+  applicaTema();
+  renderTemi();
   renderScenario();
   renderConti();
   renderRics();
@@ -851,7 +941,7 @@ function statoSync(s, err){
   if (err) SY.lastErr = err;
   const b = $('#sync');
   b.className = 'sync ' + s;
-  b.querySelector('span').textContent = ETICHETTE[s] || s;
+  b.querySelector('span').textContent = s === 'ok' ? T('sOk') : s === 'saving' ? T('sSave') : (ETICHETTE[s] || s);
 }
 function erroreRete(e){
   if (!navigator.onLine) return true;
@@ -1231,6 +1321,11 @@ document.addEventListener('click', e => {
       break;
     }
     case 'syncInfo': infoSync(); break;
+    case 'tema': {
+      D.tema = TEMI[b.dataset.v] ? b.dataset.v : 'scuro';
+      salva(); renderAll();
+      break;
+    }
   }
 });
 
@@ -1243,6 +1338,7 @@ document.addEventListener('input', e => {
     if (k === 'gCC' || k === 'gStip') v = clamp(Math.round(v) || 1, 1, 31);
     if (k === 'nVista') v = clamp(Math.round(v) || 12, 2, 48);
     if (k === 'mediaMesi') v = clamp(Math.round(v) || 3, 1, 12);
+    if (k === 'rend') v = clamp(v, -50, 50);
     D[k] = v; salva(); paint();
     if (k === 'nVista') renderFiltro();
     return;
@@ -1282,6 +1378,7 @@ document.addEventListener('change', e => {
   if (t.dataset.sw){
     D[t.dataset.sw] = t.checked;
     if (t.dataset.sw === 'rolling'){ uiOff = 0; meseSel = null; salva(); renderAll(); }
+    else if (t.dataset.sw === 'rendOn'){ salva(); renderScenario(); paint(); }
     else { salva(); paint(); }
     return;
   }
