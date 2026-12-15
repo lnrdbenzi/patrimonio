@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.10.0';
+const APP_VERSION = '1.11.0';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -742,6 +742,7 @@ function paintStorico(){
         <b class="${b.risp >= 0 ? 'pos' : 'neg'}">${b.risp >= 0 ? 'risparmiato ' + pct + '%' : 'sforato ' + eur(-b.risp) + ' €'}</b></div>
       <div class="d"><span><b>entrate ${eur(b.entrate)}</b></span><span>stipendio ${eur(b.stip)}</span>${b.extra ? `<span>extra ${eur(b.extra)}</span>` : ''}</div>
       <div class="d"><span><b>spese ${eur(b.spese)}</b></span><span>ordinarie ${eur(b.ord)}</span>${b.fisse ? `<span>fisse ${eur(b.fisse)}</span>` : ''}${b.ut ? `<span>una tantum ${eur(b.ut)}</span>` : ''}</div>
+      ${c.buoniRic != null || c.buoniUsati != null ? `<div class="d"><span><b>buoni pasto</b></span><span>ricevuti ${eur(c.buoniRic)}</span><span>usati ${eur(c.buoniUsati)}</span></div>` : ''}
       <div class="d"><span class="${c.scarto > 0 ? 'neg' : 'pos'}">rispetto al previsto: ${c.scarto > 0 ? 'speso ' + eur(c.scarto) + ' in più' : 'avanzati ' + eur(-c.scarto)}</span></div></div>`;
   }).join('') + `<p class="note">Le spese ordinarie sono ricavate dai saldi: comprendono tutto quello che non hai segnato. Gli extra sono le una tantum con il +.</p>`;
 }
@@ -776,8 +777,10 @@ function paintChiusura(){
   const oggi = new Date();
   const [y,m] = mc.split('-').map(Number);
   if (D.rolling && mc === meseOggi() && sn.stip == null && sn.rinvio !== oggi.toDateString() && oggi.getDate() >= feriale(y, m, num(D.gStip))){
-    h += `<div class="stip"><span>È arrivato lo stipendio di ${esc(labMese(mc))}? Scrivi l'importo del bonifico.</span>
-      <input id="stipMese" class="imp" inputmode="decimal" placeholder="${esc(fmtIn(D.inMens))}" autocomplete="off">
+    const ultimiBuoni = Object.keys(D.snap).sort().reverse().map(k => D.snap[k].buoniRic).find(v => v != null);
+    h += `<div class="stip"><span>È arrivato lo stipendio di ${esc(labMese(mc))}? Scrivi il bonifico e i buoni pasto accreditati.</span>
+      <label class="sl">Stipendio<input id="stipMese" class="imp" inputmode="decimal" placeholder="${esc(fmtIn(D.inMens))}" autocomplete="off"></label>
+      <label class="sl">Buoni pasto<input id="buoniMese" class="imp" inputmode="decimal" placeholder="${esc(ultimiBuoni != null ? fmtIn(ultimiBuoni) : '0')}" autocomplete="off"></label>
       <button class="btn primary" data-act="stipOk">Ok</button>
       <button class="btn sm" data-act="stipRinvia">Non ancora</button></div>`;
   }
@@ -824,6 +827,12 @@ function salvaSnap(){
     D.chiusure[prev] = {previsto, reale, scarto, ordinario};
     const bm = bilancioMese(prev);
     Object.assign(D.chiusure[prev], {stip:bm.stip, extra:bm.extra, ut:bm.ut, fisse:bm.fisse});
+    if (sp.buoniRic != null || num(sp.buoni) || num(s.buoni)){
+      // i buoni arrivano col giorno dello stipendio: se i saldi erano già dopo, sono già nel saldo di partenza
+      const ric = num(sp.buoniRic), dentro = num(sp.g) >= feriale(py, pm, num(D.gStip));
+      D.chiusure[prev].buoniRic = ric;
+      D.chiusure[prev].buoniUsati = Math.max(0, num(sp.buoni) + (dentro ? 0 : ric) - num(s.buoni));
+    }
     chiuso = prev;
   }
   const vecchio = D.snap[mese] || {};
@@ -883,9 +892,10 @@ function salvaStip(){
   if (!v){ toast("Scrivi l'importo del bonifico"); el.focus(); return; }
   const mc = meseCorr(); D.snap[mc] = D.snap[mc] || {};
   D.snap[mc].stip = v;
+  const b = $('#buoniMese'); if (b && String(b.value).trim() !== '') D.snap[mc].buoniRic = Math.max(0, num(b.value));
   D.inMens = v;
   salva(); renderAll();
-  toast('Entrate aggiornate: ' + eur(v) + ' €');
+  toast('Entrate aggiornate: ' + eur(v) + ' €' + (D.snap[mc].buoniRic != null ? ' + buoni ' + eur(D.snap[mc].buoniRic) + ' €' : ''));
 }
 function rinviaStip(){
   const mc = meseCorr(); D.snap[mc] = D.snap[mc] || {};

@@ -110,7 +110,7 @@ label>input,label>select{margin-top:4px;color:var(--txt);letter-spacing:0}
 .stip{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);
   border-radius:12px;padding:10px 12px;margin:-4px 0 12px;font-size:13px;color:var(--dim)}
 .stip span{flex:1 1 100%}
-.stip input{flex:1;min-width:110px;text-align:right}
+.stip > input{flex:1;min-width:110px;text-align:right}
 
 /* ---------- grafici ---------- */
 .nav{display:flex;align-items:center;gap:8px;margin-bottom:8px}
@@ -433,3 +433,6 @@ html[data-tema="razionale"] .seg{border-radius:0}
 .legend .ln.dash{border-top-style:dashed}
 .itab .pac{white-space:nowrap}
 #notaPac:empty{display:none}
+
+.stip .sl{flex:1 1 120px;font-size:11.5px}
+.stip .sl input{margin-top:3px;text-align:right}
