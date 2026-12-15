@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.18.0';
+const APP_VERSION = '1.19.0';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -262,6 +262,13 @@ function pacMeseConto(c){ const i = Math.max(0, num(c.pacImp)); return c.pacFreq
 function pacPerConto(){ return D.conti.some(c => c.t === 'investito' && pacMeseConto(c) > 0); }
 function pacMensile(){ return pacPerConto() ? D.conti.filter(c => c.t === 'investito').reduce((a,c) => a + pacMeseConto(c), 0) : num(D.savMens); }
 function tassoConto(c){ return c.r != null ? num(c.r) : num(D.rend); }
+// interessi sui conti liquidi: % netta scritta dall'utente, media pesata sui saldi del tipo
+function tassoLiquido(t){
+  const cs = D.conti.filter(c => c.t === t);
+  const w = cs.reduce((a,c) => a + Math.max(0, num(c.v)), 0);
+  if (w <= 0) return 0;
+  return cs.reduce((a,c) => a + Math.max(0, num(c.v)) * (c.r != null ? num(c.r) : 0), 0) / w;
+}
 function segno(m){ return m.v < 0 ? -1 : m.v > 0 ? 1 : (m.s || -1); }
 
 function calcola(){
@@ -298,6 +305,7 @@ function calcola(){
   const inv0 = invV.slice();
   let versato = sumInv();
   const sbM = Math.max(0, num(D.saveback));
+  const rOp = tassoLiquido('operativo')/100/365, rRis = tassoLiquido('riserva')/100/365;
 
   mesiDa(P0, nMesi(P0, fine())).forEach((m, idx) => {
     const N = giorniMese(m.y, m.m);
@@ -330,7 +338,7 @@ function calcola(){
     const dOut = base/gg, dSav = sav/gg;
 
     const apre = op;
-    let bal = op, raw = op, usatoCC = 0, intacca = 0, daInv = 0, sbMese = 0;
+    let bal = op, raw = op, usatoCC = 0, intacca = 0, daInv = 0, sbMese = 0, intOp = 0, intRis = 0;
     const serie = [{g:from, v:bal, disp:bal+ris, raw, ev:evPrima.filter(e => e.g === from), base:from > 0}];
     if (from > 0){
       const val = []; val[from] = bal;
@@ -350,6 +358,10 @@ function calcola(){
         const inv = sumInv(), q = Math.min(Math.max(0, inv), -bal);
         if (q > 0){ for (let k = 0; k < invV.length; k++) invV[k] -= q * invV[k] / inv; versato -= q; daInv += q; bal += q; }
       }
+      // interessi maturati giorno per giorno, accreditati l'ultimo giorno del mese
+      if (rOp) intOp += Math.max(0, bal) * rOp;
+      if (rRis) intRis += Math.max(0, ris) * rRis;
+      if (g === N && (intOp || intRis)){ bal += intOp; raw += intOp; ris += intRis; }
       serie.push({g, v:bal, disp:bal+ris, raw, ev:qui});
     }
     if (bal >= 0 && D.reb && (!D.rebDa || m.key >= D.rebDa) && ris < ris0){
@@ -366,9 +378,10 @@ function calcola(){
     if (usatoCC) voci.push('coperti con la carta ' + eur(usatoCC));
     if (intacca) voci.push('dalla riserva ' + eur(intacca));
     if (daInv) voci.push('dagli investimenti ' + eur(daInv));
+    if (intOp + intRis >= 1) voci.push('interessi ' + eur(intOp + intRis));
     for (const x of ccVoci) voci.push(x.n + ' su carta');
     const inv = sumInv();
-    righe.push({...m, N, from, apre, entra, esce, sav, op:bal, ris, inv, buoni, tot:bal+ris+inv+buoni,
+    righe.push({...m, N, from, apre, entra, esce, sav, op:bal, ris, inv, buoni, tot:bal+ris+inv+buoni, interessi:intOp+intRis,
       invDet:invV.slice(), versato, saveback:sbMese,
       intacca, daInv, auto:usatoCC, ccOut, spostato, addebito, base,
       ccList:ccVoci.map(x => ({g:num(x.g)||15, n:x.n, v:num(x.v)})),
@@ -434,7 +447,8 @@ function svgMese(R, W, H, fs, key){
       .concat(p.auto > 0 ? [['Coperto con la carta',p.auto]] : [])
       .concat(p.addebito > 0 ? [['Addebito carta mese prima',-p.addebito]] : [])
       .concat(p.intacca > 0 ? [['Dalla riserva',p.intacca]] : [])
-      .concat(p.daInv > 0 ? [['Dagli investimenti',p.daInv]] : [])}))};
+      .concat(p.daInv > 0 ? [['Dagli investimenti',p.daInv]] : [])
+      .concat(p.interessi >= 1 ? [['Interessi',p.interessi]] : [])}))};
   const gid = 'gm' + key;
   return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Andamento mensile">
     <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--op)" stop-opacity=".3"/><stop offset="100%" stop-color="var(--op)" stop-opacity="0"/></linearGradient></defs>
@@ -980,7 +994,7 @@ function optMesi(val, vuoto){
 }
 
 function renderConti(){
-  const GR = [['operativo','var(--op)','Ci passano stipendio e spese di tutti i giorni'],
+  const GR = [['operativo','var(--op)','Ci passano stipendio e spese di tutti i giorni. % netto: interessi sul saldo'],
               ['riserva','var(--ris)',"Si tocca solo se l'operativo e la carta non bastano"],
               ['investito','var(--tot)','PAC, saveback e rendimento stimato'],
               ['buoni','var(--buoni)','Buoni pasto: si consumano, non si spostano']];
@@ -996,6 +1010,7 @@ function renderConti(){
         <input class="imp" inputmode="decimal" value="${esc(fmtIn(c.v))}" data-conto="${i}" data-f="v" aria-label="Saldo" autocomplete="off">
         <div class="cmeta">
           <label class="tsel">Tipo<select data-conto="${i}" data-f="t" aria-label="Tipo">${Object.keys(TIPI).map(k => `<option value="${k}"${k === c.t ? ' selected' : ''}>${TIPI[k]}</option>`).join('')}</select></label>
+          ${t === 'operativo' || t === 'riserva' ? `<label class="tsel trate">% netto<input class="imp" inputmode="decimal" data-conto="${i}" data-f="r" value="${c.r != null ? esc(fmtIn(c.r)) : ''}" placeholder="0" aria-label="Interessi % annui netti" autocomplete="off"></label>` : ''}
           <button class="x" data-act="delConto" data-i="${i}" aria-label="Elimina conto">×</button>
         </div>
         ${t === 'investito' ? `<div class="invx">
