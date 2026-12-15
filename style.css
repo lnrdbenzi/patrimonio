@@ -444,3 +444,23 @@ html[data-tema="razionale"] .seg{border-radius:0}
 .item.nuovo+.item{border-top:0}
 html[data-tema="razionale"] .item.nuovo{border-radius:0}
 html[data-tema="razionale"] .item.nuovo .nuovo-t{text-transform:uppercase;letter-spacing:.14em}
+
+
+/* =========================================================
+   Interfaccia pulita: riquadri solo per pulsanti, campi, avvisi e sezioni da aprire
+   ========================================================= */
+html .card:not(.box), html[data-tema] .card:not(.box){background:transparent;border:0;box-shadow:none;border-radius:0;padding:2px 2px 0;margin:0 0 30px}
+html .kpi, html[data-tema] .kpi{background:transparent;border:0;box-shadow:none;border-radius:0;padding:2px 2px 6px}
+html .kpis, html[data-tema] .kpis{gap:14px 18px;margin:4px 0 22px}
+html #verdetto{margin-bottom:24px}
+html .legend.sep{border-top:0;padding-top:0}
+/* frecce del mese: senza riquadro */
+html .nav > .btn, html[data-tema] .nav > .btn{background:transparent;border-color:transparent;box-shadow:none}
+/* schede dei mesi: niente riquadro, resta la barra colorata solo quando c'è un avviso */
+html .mese, html[data-tema] .mese{background:transparent;border:0;border-radius:0;box-shadow:none;padding:0 0 0 2px;margin:0 0 28px}
+html .mese:is(.l1,.l2,.l3,.l4), html[data-tema] .mese:is(.l1,.l2,.l3,.l4){border-left:3px solid var(--line2);padding-left:12px}
+html[data-tema] .mese.l1,html .mese.l1{border-left-color:var(--op)} html[data-tema] .mese.l2,html .mese.l2{border-left-color:var(--ris)}
+html[data-tema] .mese.l3,html .mese.l3{border-left-color:var(--inv)} html[data-tema] .mese.l4,html .mese.l4{border-left-color:var(--bad)}
+html .mcc{border-top:0;padding-top:2px}
+/* mini riquadri degli investimenti: solo numeri */
+html .mini div, html[data-tema] .mini div{background:transparent;border:0;padding:2px 0}
