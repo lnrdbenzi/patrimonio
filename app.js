@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -128,7 +128,9 @@ const TEMI = {
   claudio:   {nome:'Claudio',   ico:['#f5f4ee','#c45f3e','#5d7b4c','#b0832a']},
   razionale: {nome:'Razionale', ico:['#e4d9c2','#1d1a16','#a5712a','#9b2a24']},
   zohran:    {nome:'Zohran',    ico:['#1b37c9','#ffc21a','#ffffff','#e2231a']},
-  donald:    {nome:'Donald',    ico:['#0b0b0c','#d4af37','#f6f1e3','#f0d27c']}
+  'zohran-chiaro': {nome:'Zohran chiaro', ico:['#fff8e8','#1b37c9','#e8870c','#e2231a'], lex:'zohran'},
+  donald:    {nome:'Donald',    ico:['#0b0b0c','#d4af37','#f6f1e3','#f0d27c']},
+  'donald-chiaro': {nome:'Donald chiaro', ico:['#f6f1e6','#a37b12','#1a1714','#c99a2e'], lex:'donald'}
 };
 const LESSICO = {
   base: {
@@ -170,7 +172,7 @@ const LESSICO = {
     bBtn:'Contiamo i soldi', sOk:'Salvato. Perfetto', tSaldi:'Saldi confermati. Tremendo.'
   }
 };
-function T(k){ const l = LESSICO[D.tema]; return (l && l[k]) || LESSICO.base[k] || k; }
+function T(k){ const t = TEMI[D.tema]; const l = LESSICO[(t && t.lex) || D.tema]; return (l && l[k]) || LESSICO.base[k] || k; }
 
 function faviconTema(t){
   const c = TEMI[t].ico;
