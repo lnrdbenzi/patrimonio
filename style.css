@@ -494,3 +494,10 @@ html .tgrp .tsel select, html[data-tema] .tgrp .tsel select{width:auto;min-heigh
 .tgrp .conto .invx{grid-column:1/-1}
 @media(min-width:640px){ .tgrp .conto{grid-template-columns:1fr 160px;grid-template-areas:"n v" "m m"} }
 html .tgrp .trate input, html[data-tema] .tgrp .trate input{width:64px;min-height:32px;font-size:13px;padding:4px 8px;margin:0;text-align:right}
+@media(max-width:360px){
+  .tgrp .cmeta{gap:6px}
+  .tgrp .tsel{gap:4px;font-size:11px}
+  html .tgrp .tsel select, html[data-tema] .tgrp .tsel select{padding-right:24px;font-size:12px}
+  html .tgrp .trate input, html[data-tema] .tgrp .trate input{width:50px}
+  .tgrp .cmeta .x{width:32px}
+}
