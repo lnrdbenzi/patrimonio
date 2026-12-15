@@ -57,6 +57,18 @@
     </div>
 
     <div class="card">
+      <h2 data-t="hInv">Investimenti</h2>
+      <div class="mini" id="invKpi"></div>
+      <div class="cw"><div class="chart" id="chartI"></div><div class="tip"></div></div>
+      <div class="legend">
+        <span><i class="dot" style="background:var(--tot)"></i>Valore stimato</span>
+        <span><i class="dot" style="background:var(--dim)"></i>Versato</span>
+      </div>
+      <div id="invTab"></div>
+      <p class="note" id="invNota"></p>
+    </div>
+
+    <div class="card">
       <div class="card-h">
         <h2 data-t="hMese">Dentro il mese</h2>
         <button class="btn sm" data-act="zoom" data-z="giorno" aria-label="Ingrandisci">Ingrandisci</button>
@@ -96,6 +108,10 @@
       <div class="g2" style="margin-top:8px">
         <label>PAC da<select data-km="savDa" data-vuoto="Sempre"></select></label>
         <label>PAC fino a<select data-km="savA" data-vuoto="Sempre"></select></label>
+      </div>
+      <div class="g2" style="margin-top:8px">
+        <label>Saveback TR (€/mese)<input inputmode="decimal" data-k="saveback" autocomplete="off"></label>
+        <span></span>
       </div>
       <p class="note acc" id="notaGiorno"></p>
       <p class="note">"Altre spese" è tutto quello che non segni sotto, spalmato sui giorni. Con il ritmo automatico si corregge da solo a ogni chiusura del mese.</p>

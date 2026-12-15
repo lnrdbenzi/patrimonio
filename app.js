@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.3.0';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -84,7 +84,7 @@ const DEFAULT = {
   autoRitmo:true, mediaMesi:3,
   gStart:1, ccm:{}, snap:{}, chiusure:{},
   rics:[], movs:[],
-  tema:'scuro', rendOn:false, rend:4
+  tema:'scuro', rendOn:false, rend:4, saveback:11
 };
 
 function normalizza(o){
@@ -92,8 +92,13 @@ function normalizza(o){
   const d = Object.assign(clone(DEFAULT), src);
   for (const k of ['conti','rics','movs']) if (!Array.isArray(d[k])) d[k] = [];
   for (const k of ['snap','chiusure','ccm']) if (!d[k] || typeof d[k] !== 'object' || Array.isArray(d[k])) d[k] = {};
-  d.conti = d.conti.filter(c => c && typeof c === 'object').map(c => ({
-    n:String(c.n ?? ''), v:num(c.v), t:TIPI[c.t] ? c.t : 'operativo'}));
+  d.conti = d.conti.filter(c => c && typeof c === 'object').map(c => {
+    const x = {n:String(c.n ?? ''), v:num(c.v), t:TIPI[c.t] ? c.t : 'operativo'};
+    if (c.r != null && c.r !== '' && isFinite(num(c.r))) x.r = clamp(num(c.r), -50, 50);
+    if (typeof c.pac === 'boolean') x.pac = c.pac;
+    return x;
+  });
+  d.saveback = Math.max(0, num(d.saveback));
   d.rics = d.rics.filter(r => r && typeof r === 'object').map(r => ({
     n:String(r.n ?? ''), g:clamp(num(r.g)||1, 1, 31), v:num(r.v),
     da:okMese(r.da) ? r.da : meseOggi(), a:okMese(r.a) ? r.a : shift(meseOggi(), 11)}));
@@ -135,14 +140,14 @@ const TEMI = {
 const LESSICO = {
   base: {
     titolo:'Patrimonio', tAnd:'Andamento', tMesi:'Mesi', tMov:'Movimenti', tConti:'Conti', tAltro:'Altro',
-    hAnd:'Andamento mensile', hMese:'Dentro il mese',
+    hAnd:'Andamento mensile', hMese:'Dentro il mese', hInv:'Investimenti',
     kOp:'Operativo oggi', kRis:'Riserva oggi', kMin:'Fine mese più bassa', kRisA:'Riserva a',
     vOk:'La riserva resta intatta', vCarta:'La carta copre', vA1:'Alert 1', vA2:'Alert 2', vBust:'Vai sotto zero',
     bT:'Aggiorna i saldi di', bP:'Scrivi quanto hai sui conti oggi. Da qui calcolo quanto hai speso davvero il mese scorso e correggo il ritmo.',
     bBtn:'Aggiorna saldi', sOk:'Salvato', sSave:'Salvo…', tSaldi:'Saldi confermati'
   },
   claudio: {
-    hAnd:'Come va, mese per mese', hMese:'Uno sguardo dentro il mese',
+    hAnd:'Come va, mese per mese', hMese:'Uno sguardo dentro il mese', hInv:'I tuoi investimenti',
     kOp:'Disponibile oggi', kRis:'Riserva', kMin:'Il fine mese più stretto',
     vOk:'Bene: la riserva resta intatta', vCarta:'La carta, con calma, copre', vA1:'Un punto da guardare', vA2:'Un punto delicato', vBust:'Qui si va sotto zero',
     bT:'Un momento per i saldi di', bP:"Dimmi quanto c'è sui conti oggi: lo confronto con quello che avevo previsto e aggiusto il ritmo, senza fretta.",
@@ -150,14 +155,14 @@ const LESSICO = {
   },
   razionale: {
     titolo:'Il Patrimonio', tAnd:'Il Corso', tMesi:'Le Lune', tMov:'I Flussi', tConti:'Gli Erari', tAltro:"L'Oltre",
-    hAnd:'Il corso delle lune', hMese:'Entro la luna',
+    hAnd:'Il corso delle lune', hMese:'Entro la luna', hInv:'Le messi',
     kOp:'Erario vivo', kRis:'Tesoro serbato', kMin:"L'abisso del mese", kRisA:'Il tesoro a',
     vOk:'Il tesoro serbato permane intatto, saldo come travertino', vCarta:'Il credito sorregge', vA1:'Primo presagio', vA2:'Secondo presagio', vBust:'Precipiti oltre lo zero',
     bT:'Rendi conto degli erari di', bP:'Scolpisci i saldi del giorno: misurerò il vero dispendio della luna trascorsa e ne correggerò il passo.',
     bBtn:'Scolpisci i saldi', sOk:'Inciso', sSave:'Incido…', tSaldi:'Saldi scolpiti nella pietra'
   },
   zohran: {
-    tAnd:'Trend', hAnd:'Il trend', hMese:'Zoom sul mese',
+    tAnd:'Trend', hAnd:'Il trend', hMese:'Zoom sul mese', hInv:'Investimenti, stonks',
     kOp:'Cash ora', kRis:'Riserva', kMin:'Il mese più tirato',
     vOk:'Riserva intatta, tutto sotto controllo', vCarta:'La carta ti para', vA1:'Occhio', vA2:'Red flag', vBust:'Sotto zero, non ci siamo',
     bT:'Check dei saldi di', bP:'Due minuti: metti i saldi di oggi e ricalibro il ritmo. Facile.',
@@ -165,7 +170,7 @@ const LESSICO = {
   },
   donald: {
     tAnd:'Numeri', tMov:'Deals',
-    hAnd:'Numeri incredibili', hMese:'Il mese, giorno per giorno',
+    hAnd:'Numeri incredibili', hMese:'Il mese, giorno per giorno', hInv:'Investimenti fantastici',
     kOp:'Liquidità', kRis:"Riserva d'oro", kMin:'Il mese più duro',
     vOk:'Riserva intatta. Gestione perfetta, la migliore', vCarta:'La carta copre, grande deal:', vA1:'Problema', vA2:'Problema serio', vBust:'Disastro totale, sotto zero',
     bT:'Tempo di contare i soldi di', bP:'Saldi di oggi, subito. Numeri veri: nessuno li conta meglio.',
@@ -222,6 +227,8 @@ function partenza(){ const i = inizio(); return i < meseCorr() ? i : meseCorr();
 function meseDi(mov){ return (D.cc && mov.cc) ? shift(mov.m, 1) : mov.m; }
 function ricAttive(k){ return D.rics.filter(r => k >= r.da && k <= r.a); }
 function sommaTipo(t){ return D.conti.filter(c => c.t === t).reduce((s,c) => s + num(c.v), 0); }
+function isPac(c){ return typeof c.pac === 'boolean' ? c.pac : /^\s*TR\b|trade\s*republic/i.test(c.n || ''); }
+function tassoConto(c){ return c.r != null ? num(c.r) : num(D.rend); }
 function segno(m){ return m.v < 0 ? -1 : m.v > 0 ? 1 : (m.s || -1); }
 
 function calcola(){
@@ -229,14 +236,29 @@ function calcola(){
   const sp = (P0 < meseCorr() && D.snap && D.snap[P0]) || null;
   let op  = sp ? num(sp.op)  : sommaTipo('operativo');
   let ris = sp ? num(sp.ris) : sommaTipo('riserva');
-  let inv = sp ? num(sp.inv) : sommaTipo('investito');
   const buoni = sp ? num(sp.buoni) : sommaTipo('buoni');
   const gIniz = sp ? num(sp.g) : num(D.gStart);
   const op0 = op, ris0 = ris;
   const righe = [];
   let carry = 0;
   const GGM = 365/12;
-  const fd = D.rendOn ? Math.pow(1 + num(D.rend)/100, 1/365) : 1;
+  // investimenti seguiti conto per conto: PAC e Saveback vanno ai conti con PAC
+  let invC = D.conti.filter(c => c.t === 'investito');
+  let invV = invC.map(c => num(c.v));
+  if (!invC.length){ invC = [{n:'Investimenti', v:0, t:'investito'}]; invV = [0]; }
+  if (sp){
+    const t0 = invV.reduce((a,b) => a + b, 0), t = num(sp.inv);
+    invV = t0 > 0 ? invV.map(v => v / t0 * t) : invV.map(() => t / invV.length);
+  }
+  const sumInv = () => invV.reduce((a,b) => a + b, 0);
+  const dest = invC.map((c,i) => isPac(c) ? i : -1).filter(i => i >= 0);
+  const verso = dest.length ? dest : invC.map((c,i) => i);
+  const base0 = verso.reduce((a,i) => a + Math.max(0, invV[i]), 0);
+  const quota = invC.map((c,i) => verso.includes(i) ? (base0 > 0 ? Math.max(0, invV[i]) / base0 : 1 / verso.length) : 0);
+  const fdC = invC.map(c => D.rendOn ? Math.pow(1 + tassoConto(c)/100, 1/365) : 1);
+  const inv0 = invV.slice();
+  let versato = sumInv();
+  const sbM = Math.max(0, num(D.saveback));
 
   mesiDa(P0, nMesi(P0, fine())).forEach((m, idx) => {
     const N = giorniMese(m.y, m.m);
@@ -266,16 +288,21 @@ function calcola(){
     const dOut = base/gg, dSav = sav/gg;
 
     const apre = op;
-    let bal = op, raw = op, usatoCC = 0, intacca = 0, daInv = 0;
+    let bal = op, raw = op, usatoCC = 0, intacca = 0, daInv = 0, sbMese = 0;
     const serie = [{g:from, v:bal, disp:bal+ris, raw}];
     for (let g = from+1; g <= N; g++){
-      bal -= dOut + dSav; raw -= dOut + dSav; inv += dSav;
-      if (fd !== 1) inv *= fd;
+      if (g === 1 && sbM > 0){ for (let k = 0; k < invV.length; k++) invV[k] += sbM * quota[k]; versato += sbM; sbMese += sbM; }
+      bal -= dOut + dSav; raw -= dOut + dSav;
+      if (dSav){ for (let k = 0; k < invV.length; k++) invV[k] += dSav * quota[k]; versato += dSav; }
+      if (D.rendOn) for (let k = 0; k < invV.length; k++) invV[k] *= fdC[k];
       const qui = ev.filter(e => e.g === g);
       for (const e of qui){ bal += e.v; raw += e.v; }
       if (bal < 0){ const q = Math.min(-bal, Math.max(0, num(D.plafCC) - usatoCC)); usatoCC += q; bal += q; }
       if (bal < 0){ const q = Math.min(ris, -bal); ris -= q; intacca += q; bal += q; }
-      if (bal < 0){ const q = Math.min(inv, -bal); inv -= q; daInv += q; bal += q; }
+      if (bal < 0){
+        const inv = sumInv(), q = Math.min(Math.max(0, inv), -bal);
+        if (q > 0){ for (let k = 0; k < invV.length; k++) invV[k] -= q * invV[k] / inv; versato -= q; daInv += q; bal += q; }
+      }
       serie.push({g, v:bal, disp:bal+ris, raw, ev:qui});
     }
     if (bal >= 0 && D.reb && (!D.rebDa || m.key >= D.rebDa) && ris < ris0){
@@ -293,13 +320,15 @@ function calcola(){
     if (intacca) voci.push('dalla riserva ' + eur(intacca));
     if (daInv) voci.push('dagli investimenti ' + eur(daInv));
     for (const x of ccVoci) voci.push(x.n + ' su carta');
+    const inv = sumInv();
     righe.push({...m, N, from, apre, entra, esce, sav, op:bal, ris, inv, buoni, tot:bal+ris+inv+buoni,
+      invDet:invV.slice(), versato, saveback:sbMese,
       intacca, daInv, auto:usatoCC, ccOut, spostato, addebito, base,
       ccList:ccVoci.map(x => ({g:num(x.g)||15, n:x.n, v:num(x.v)})),
       alGiorno:dOut+dSav, serie, ev:ev.filter(e => e.g > from), voci});
   });
   const vis = righe.filter(r => r.key >= inizio());
-  return {op0, ris0, righe: vis.length ? vis : righe};
+  return {op0, ris0, righe: vis.length ? vis : righe, invC, inv0, quota};
 }
 
 /* =========================================================
@@ -418,6 +447,50 @@ function svgGiorno(G, W, H, fs, key){
     ${sulCarta ? `<path d="${linea(p => p.disp)}" fill="none" stroke="var(--ris)" stroke-width="1.8" stroke-dasharray="5 4" opacity=".9"/>` : ''}
     <path d="${linea(p => p.v)}" fill="none" stroke="var(--op)" stroke-width="2.4"/>
     ${marks}${lab}${CUR(P,H)}</svg>`;
+}
+
+function svgInv(R, W, H, fs, key){
+  const pts = R.righe, n = pts.length;
+  const P = {t:12, r:12, b:24, l:Math.round(fs*4.6)};
+  const vals = pts.flatMap(p => [p.inv, p.versato]).concat([R.inv0.reduce((a,b) => a+b, 0)]);
+  let mn = Math.min(...vals), mx = Math.max(...vals);
+  const pad = (mx-mn)*0.15 || 300; mn = Math.max(0, Math.floor((mn-pad)/500)*500); mx = Math.ceil((mx+pad)/500)*500;
+  if (mx === mn) mx = mn + 1000;
+  const X = i => P.l + (W-P.l-P.r) * (n > 1 ? i/(n-1) : .5);
+  const Y = v => P.t + (H-P.t-P.b) * (1 - (v-mn)/(mx-mn));
+  const path = f => pts.map((p,i) => (i?'L':'M') + X(i).toFixed(1) + ' ' + Y(f(p)).toFixed(1)).join(' ');
+  const gain = path(p => p.inv) + ' ' + pts.slice().reverse().map((p,j) => 'L' + X(n-1-j).toFixed(1) + ' ' + Y(p.versato).toFixed(1)).join(' ') + ' Z';
+  const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor((W-P.l-P.r)/48))));
+  let lab = '';
+  pts.forEach((p,i) => { if (i % every === 0) lab += `<text x="${X(i).toFixed(1)}" y="${H-7}" fill="var(--dim)" font-size="${fs}" text-anchor="${i===0?'start':(i===n-1?'end':'middle')}">${p.lab}</text>`; });
+  if (key) HOV[key] = {W, pts: pts.map((p,i) => ({x:X(i), ys:[Y(p.inv), Y(p.versato)], lab:p.lab2,
+    rows:[['Valore stimato',p.inv],['Versato',p.versato],['Crescita',p.inv - p.versato]].concat(p.saveback ? [['Saveback del mese',p.saveback]] : [])}))};
+  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Investimenti">
+    ${griglia(mn, mx, Y, P, W, fs)}
+    <path d="${gain}" fill="var(--tot)" opacity=".14"/>
+    <path d="${path(p => p.versato)}" fill="none" stroke="var(--dim)" stroke-width="1.8" stroke-dasharray="5 4"/>
+    <path d="${path(p => p.inv)}" fill="none" stroke="var(--tot)" stroke-width="2.6"/>
+    ${pts.map((p,i) => `<circle cx="${X(i).toFixed(1)}" cy="${Y(p.inv).toFixed(1)}" r="${fs>12?3.4:2.6}" fill="var(--tot)"/>`).join('')}
+    ${lab}${CUR(P,H)}</svg>`;
+}
+
+function paintInvest(R){
+  const el = $('#chartI'); if (!el.offsetParent) return;
+  const fin = R.righe[R.righe.length-1];
+  const oggi = R.inv0.reduce((a,b) => a+b, 0);
+  const vers = fin.versato - oggi, cresc = fin.inv - fin.versato;
+  $('#invKpi').innerHTML = `<div><span>Oggi</span><b>${eur(oggi)} €</b></div>
+    <div><span>A ${esc(fin.lab)}</span><b style="color:var(--tot)">${eur(fin.inv)} €</b></div>
+    <div><span>Crescita</span><b class="${cresc < 0 ? 'neg' : ''}">${cresc >= 0 ? '+' : ''}${eur(cresc)} €</b></div>`;
+  const d = dimGrafico(el);
+  el.innerHTML = svgInv(R, d.W, Math.round(d.H * 0.8), d.fs, 'chartI');
+  attachHover('chartI');
+  const righe = R.invC.map((c,i) => `<tr><td>${esc(c.n || 'Senza nome')}${R.quota[i] > 0 ? '<span class="pac">PAC</span>' : ''}</td>
+      <td>${eur(R.inv0[i])}</td><td>${eur(fin.invDet[i])}</td><td>${D.rendOn ? fmtIn(tassoConto(c)) + '%' : '-'}</td></tr>`).join('');
+  $('#invTab').innerHTML = `<table class="itab"><tr><th>Conto</th><th>Oggi</th><th>${esc(fin.lab)}</th><th>Rend.</th></tr>${righe}
+    <tr class="tot"><td>Totale</td><td>${eur(oggi)}</td><td>${eur(fin.inv)}</td><td></td></tr></table>`;
+  $('#invNota').textContent = `Versi ${eur(vers)} € in ${R.righe.length} mesi: PAC ${eur(D.savMens)} €/mese più Saveback ${eur(D.saveback)} € il 1° del mese, divisi tra i conti con PAC in proporzione al valore. `
+    + (D.rendOn ? 'Il rendimento è una stima, non una promessa.' : 'Rendimento spento: la crescita è solo quello che versi. Lo accendi in Altro → Scenario.');
 }
 
 function giorni(R, k){
@@ -540,6 +613,8 @@ function paintGrafici(R){
   sel.innerHTML = R.righe.map(r => `<option value="${r.key}"${r.key === meseSel ? ' selected' : ''}>${esc(r.lab2)}</option>`).join('');
   sel.value = meseSel;
 
+  paintInvest(R);
+
   const G = giorni(R, meseSel);
   const elD = $('#chartD');
   const dd = dimGrafico(elD);
@@ -591,7 +666,7 @@ function paintMesi(R){
         <div><span>Riserva</span><b style="color:${r.intacca > 0 ? 'var(--bad)' : 'var(--ris)'}">${eur(r.ris)}</b></div>
         <div><span>Totale</span><b>${eur(r.tot)}</b></div>
       </div>
-      <div class="mf"><span class="pos">+${eur(r.entra)}</span><span class="neg">−${eur(r.esce)}</span><span>PAC ${eur(r.sav)}</span><span>${eur(r.alGiorno)} €/giorno</span></div>
+      <div class="mf"><span class="pos">+${eur(r.entra)}</span><span class="neg">−${eur(r.esce)}</span><span>PAC ${eur(r.sav)}</span>${r.saveback ? `<span>Saveback ${eur(r.saveback)}</span>` : ''}<span>${eur(r.alGiorno)} €/giorno</span></div>
       ${r.voci.length ? `<div class="mvoci">${r.voci.map(esc).join(' · ')}</div>` : ''}`;
     const carta = r.spostato + r.ccOut + r.auto;
     document.getElementById('ms-' + r.key).textContent = carta ? 'Su carta: ' + eur(carta) + ' €' : '';
@@ -742,7 +817,9 @@ function renderConti(){
         <input class="nome" value="${esc(c.n)}" data-conto="${i}" data-f="n" placeholder="Nome del conto" aria-label="Nome del conto" autocomplete="off">
         <select data-conto="${i}" data-f="t" aria-label="Tipo">${Object.keys(TIPI).map(k => `<option value="${k}"${k === c.t ? ' selected' : ''}>${TIPI[k]}</option>`).join('')}</select>
         <input class="imp" inputmode="decimal" value="${esc(fmtIn(c.v))}" data-conto="${i}" data-f="v" aria-label="Saldo" autocomplete="off">
-        <button class="x" data-act="delConto" data-i="${i}" aria-label="Elimina conto">×</button></div>`;
+        <button class="x" data-act="delConto" data-i="${i}" aria-label="Elimina conto">×</button>
+        ${t === 'investito' ? `<div class="invx"><span>Rend. % annuo</span><input class="imp" inputmode="decimal" data-conto="${i}" data-f="r" value="${c.r != null ? esc(fmtIn(c.r)) : ''}" placeholder="${esc(fmtIn(D.rend))}" autocomplete="off">
+          <button class="chip ${isPac(c) ? 'on' : ''}" data-act="pacConto" data-i="${i}" aria-pressed="${isPac(c)}">PAC</button></div>` : ''}</div>`;
     }
     if (!sel.length) h += `<p class="vuoto" style="margin:8px 0;text-align:left;font-size:12.5px">Nessun conto di questo tipo</p>`;
   }
@@ -1323,6 +1400,13 @@ document.addEventListener('click', e => {
       break;
     }
     case 'syncInfo': infoSync(); break;
+    case 'pacConto': {
+      const c = D.conti[i]; if (!c) break;
+      c.pac = !isPac(c); salva();
+      b.classList.toggle('on', c.pac); b.setAttribute('aria-pressed', c.pac);
+      paint();
+      break;
+    }
     case 'tema': {
       D.tema = TEMI[b.dataset.v] ? b.dataset.v : 'scuro';
       salva(); renderAll();
@@ -1349,6 +1433,7 @@ document.addEventListener('input', e => {
     const c = D.conti[+t.dataset.conto]; if (!c) return;
     if (t.dataset.f === 'n') c.n = t.value;
     else if (t.dataset.f === 'v') c.v = num(t.value);
+    else if (t.dataset.f === 'r'){ if (String(t.value).trim() === '') delete c.r; else c.r = clamp(num(t.value), -50, 50); }
     else return;
     salva(); paint(); return;
   }
