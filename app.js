@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.16.0';
+const APP_VERSION = '1.17.0';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -143,7 +143,7 @@ const TEMI = {
 const LESSICO = {
   base: {
     titolo:'Patrimonio', tAnd:'Andamento', tMesi:'Mesi', tMov:'Movimenti', tConti:'Conti', tAltro:'Altro',
-    hAnd:'Andamento mensile', hMese:'Dentro il mese', hInv:'Investimenti',
+    hAnd:'Andamento mensile', hMese:'Dentro il mese', hInv:'Investimenti', subFine:'Saldi a fine mese',
     kOp:'Operativo oggi', kRis:'Riserva oggi', kMin:'Fine mese più bassa', kRisA:'Riserva a',
     vOk:'La riserva resta intatta', vCarta:'La carta copre', vA1:'Alert 1', vA2:'Alert 2', vBust:'Vai sotto zero',
     bT:'Aggiorna i saldi di', bP:'Scrivi quanto hai sui conti oggi. Da qui calcolo quanto hai speso davvero il mese scorso e correggo il ritmo.',
@@ -428,7 +428,7 @@ function svgMese(R, W, H, fs, key){
     if (lvl) dots += `<line x1="${X(i).toFixed(1)}" y1="${P.t}" x2="${X(i).toFixed(1)}" y2="${H-P.b}" stroke="${col}" stroke-width="${lvl===3?2:1.4}" opacity="${lvl===1?.22:(lvl===2?.35:.5)}"/>`;
     dots += `<circle cx="${X(i).toFixed(1)}" cy="${Y(p.op).toFixed(1)}" r="${rr}" fill="${col}"${lvl?' stroke="var(--bg)" stroke-width="1.5"':''}/>`;
   });
-  if (key) HOV[key] = {W, pts: pts.map((p,i) => ({x:X(i), ys:[Y(p.op), Y(p.op+p.ris), Y(p.tot)], lab:p.lab2,
+  if (key) HOV[key] = {W, pts: pts.map((p,i) => ({x:X(i), ys:[Y(p.op), Y(p.op+p.ris), Y(p.tot)], lab:'Fine ' + p.lab2,
     rows: [['Operativo',p.op],['Con riserva',p.op+p.ris],['Totale',p.tot]]
       .concat(p.ccOut > 0 ? [['Pagato con la carta',-p.ccOut]] : [])
       .concat(p.auto > 0 ? [['Coperto con la carta',p.auto]] : [])
@@ -520,7 +520,7 @@ function svgInv(R, W, H, fs, key){
   const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor((W-P.l-P.r)/48))));
   let lab = '';
   pts.forEach((p,i) => { if (i % every === 0) lab += `<text x="${X(i).toFixed(1)}" y="${H-7}" fill="var(--dim)" font-size="${fs}" text-anchor="${i===0?'start':(i===n-1?'end':'middle')}">${p.lab}</text>`; });
-  if (key) HOV[key] = {W, pts: pts.map((p,i) => ({x:X(i), ys:[Y(p.versato), Y(p.inv)], lab:p.lab2,
+  if (key) HOV[key] = {W, pts: pts.map((p,i) => ({x:X(i), ys:[Y(p.versato), Y(p.inv)], lab:'Fine ' + p.lab2,
     rows:[['Solo saldo',p.versato],['Con rendimento',p.inv],['Differenza',p.inv - p.versato]].concat(p.saveback ? [['Saveback del mese',p.saveback]] : [])}))};
   return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Investimenti">
     ${griglia(mn, mx, Y, P, W, fs)}

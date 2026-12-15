@@ -472,3 +472,6 @@ html #verdetto.v-a1{border-left-color:var(--ris)} html #verdetto.v-a2{border-lef
 html #verdetto .vr{font-size:14px;line-height:1.5}
 html #verdetto .vr+.vr{margin-top:6px}
 html #verdetto .vr.carta{color:var(--op)}
+
+/* sottotitolo dei grafici: sempre leggibile, senza maiuscole del tema */
+html .sott, html[data-tema] .sott{font-family:var(--font);font-size:12px;font-weight:400;font-style:normal;color:var(--dim);text-transform:none;letter-spacing:0;margin-top:3px}
