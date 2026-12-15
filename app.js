@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.14.0';
+const APP_VERSION = '1.15.0';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -632,24 +632,41 @@ function paintKpi(R){
     <div class="kpi"><div class="l">${esc(T('kRisA'))} ${esc(fin.lab)}</div><div class="v" style="color:${fin.ris < risOggi - 0.5 ? 'var(--bad)' : 'var(--ris)'}">${eur(fin.ris)} €</div></div>`;
 }
 
+function elencoMesi(righe, campo){
+  // importo per i primi due mesi, gli altri solo nominati tra parentesi
+  const conImp = righe.slice(0, 2).map(r => `${eur(r[campo])} € a ${esc(r.lab)}`);
+  let t = conImp.join(' e ');
+  if (righe.length > 2) t += ` (poi anche ${righe.slice(2).map(r => esc(r.lab)).join(', ')})`;
+  return t;
+}
 function paintVerdetto(R){
   const v = $('#verdetto');
   const toccata = R.righe.filter(r => r.intacca > 0);
   const dainv = R.righe.filter(r => r.daInv > 0);
   const bust = R.righe.filter(r => r.op < 0);
   const carta = R.righe.filter(r => r.auto > 0);
+  const riga = (cl, txt) => `<div class="vr ${cl}">${txt}</div>`;
+  let h = '', stato = 'ok';
   if (bust.length){
-    v.innerHTML = `<div class="warn">🔴 <b>${esc(T('vBust'))}</b> a ${bust.map(r => esc(r.lab) + ': ' + eur(r.op) + ' €').join(' · ')}.`
-      + (toccata.length ? ` Prima hai consumato ${eur(toccata.reduce((s,r) => s + r.intacca, 0))} € di riserva.` : '') + `</div>`;
-  } else if (dainv.length){
-    v.innerHTML = `<div class="warn">🟠 <b>${esc(T('vA2'))}</b> · finita la riserva, intacchi gli investimenti per ${eur(dainv.reduce((s,r) => s + r.daInv, 0))} € a ${dainv.map(r => esc(r.lab)).join(', ')}.</div>`;
-  } else if (toccata.length){
-    v.innerHTML = `<div class="warn">🟡 <b>${esc(T('vA1'))}</b> · intacchi la riserva per ${eur(toccata.reduce((s,r) => s + r.intacca, 0))} € a ${toccata.map(r => esc(r.lab)).join(', ')}.</div>`;
-  } else if (carta.length){
-    v.innerHTML = `<div class="ok">✅ ${esc(T('vOk'))}: ${eur(sommaTipo('riserva'))} €. <span style="color:var(--op)">${esc(T('vCarta'))} ${eur(carta.reduce((s,r) => s + r.auto, 0))} € a ${carta.map(r => esc(r.lab)).join(', ')}.</span></div>`;
-  } else {
-    v.innerHTML = `<div class="ok">✅ ${esc(T('vOk'))}: ${eur(sommaTipo('riserva'))} €.</div>`;
+    stato = 'bust';
+    h += riga('warn', `🔴 <b>${esc(T('vBust'))}</b> a ${bust.slice(0, 2).map(r => esc(r.lab) + ': ' + eur(r.op) + ' €').join(' · ')}${bust.length > 2 ? ` (poi anche ${bust.slice(2).map(r => esc(r.lab)).join(', ')})` : ''}.`);
   }
+  if (dainv.length){
+    if (stato === 'ok') stato = 'a2';
+    h += riga('warn', `🟠 <b>${esc(T('vA2'))}</b> · finita la riserva, intacchi gli investimenti: ${elencoMesi(dainv, 'daInv')}.`);
+  }
+  if (toccata.length){
+    if (stato === 'ok') stato = 'a1';
+    h += riga('warn', `🟡 <b>${esc(T('vA1'))}</b> · intacchi la riserva: ${elencoMesi(toccata, 'intacca')}.`);
+  } else {
+    h += riga('ok', `✅ ${esc(T('vOk'))}: ${eur(sommaTipo('riserva'))} €.`);
+  }
+  if (carta.length){
+    if (stato === 'ok') stato = 'carta';
+    h += riga('carta', `💳 ${esc(T('vCarta'))} ${elencoMesi(carta, 'auto')}.`);
+  }
+  v.className = 'card box verd v-' + stato;
+  v.innerHTML = h;
 }
 
 function paintNav(R){

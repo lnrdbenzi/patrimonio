@@ -464,3 +464,11 @@ html[data-tema] .mese.l3,html .mese.l3{border-left-color:var(--inv)} html[data-t
 html .mcc{border-top:0;padding-top:2px}
 /* mini riquadri degli investimenti: solo numeri */
 html .mini div, html[data-tema] .mini div{background:transparent;border:0;padding:2px 0}
+
+/* verdetto: riquadro con il colore dello stato */
+html #verdetto.verd, html[data-tema] #verdetto.verd{border-left-width:4px;border-left-style:solid;padding:12px 14px;margin-bottom:24px}
+html #verdetto.v-ok{border-left-color:var(--tot)} html #verdetto.v-carta{border-left-color:var(--op)}
+html #verdetto.v-a1{border-left-color:var(--ris)} html #verdetto.v-a2{border-left-color:var(--inv)} html #verdetto.v-bust{border-left-color:var(--bad)}
+html #verdetto .vr{font-size:14px;line-height:1.5}
+html #verdetto .vr+.vr{margin-top:6px}
+html #verdetto .vr.carta{color:var(--op)}
