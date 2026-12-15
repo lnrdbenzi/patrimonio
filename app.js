@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '1.8.0';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -773,6 +773,16 @@ function paintChiusura(){
 
 function saldiOra(){ return {op:sommaTipo('operativo'), ris:sommaTipo('riserva'), inv:sommaTipo('investito'), buoni:sommaTipo('buoni')}; }
 
+function mediana(v){
+  const a = v.slice().sort((x,y) => x - y), n = a.length;
+  if (!n) return 0;
+  return n % 2 ? a[(n-1)/2] : (a[n/2 - 1] + a[n/2]) / 2;
+}
+function previsioneMese(mese){
+  // previsione di fine mese (operativo + riserva) con i dati di adesso
+  const R = calcola();
+  return R.righe[0].op + R.righe[0].ris;
+}
 function salvaSnap(){
   uiOff = 0;
   const mese = meseCorr(), prev = shift(mese, -1), s = saldiOra();
@@ -786,20 +796,38 @@ function salvaSnap(){
     const ordinario = Math.max(0, num(sp.outMens != null ? sp.outMens : D.outMens) + scarto*(365/12)/gg);
     D.chiusure[prev] = {previsto:sp.prevFine, reale, scarto, ordinario};
     chiuso = prev;
-    if (D.autoRitmo){
-      const ks = Object.keys(D.chiusure).sort().slice(-clamp(num(D.mediaMesi)||3, 1, 12));
-      D.outMens = Math.round(ks.reduce((a,k) => a + num(D.chiusure[k].ordinario), 0) / ks.length);
-    }
   }
   const vecchio = D.snap[mese] || {};
   D.snap[mese] = {g:num(D.gStart), ...s, outMens:num(D.outMens), prevFine:null};
   if (vecchio.stip != null) D.snap[mese].stip = vecchio.stip;
-  const R = calcola();
-  D.snap[mese].prevFine = R.righe[0].op + R.righe[0].ris;
+  D.snap[mese].prevFine = previsioneMese(mese);
   salva();
   renderAll();
-  if (chiuso) toast(labMese(chiuso) + ' chiuso: spesa ordinaria ' + eur(D.chiusure[chiuso].ordinario) + ' €/mese');
-  else toast(T('tSaldi'));
+  if (!chiuso){ toast(T('tSaldi')); return; }
+  const ord = D.chiusure[chiuso].ordinario;
+  if (!D.autoRitmo){ toast(labMese(chiuso) + ' chiuso: spesa ordinaria ' + eur(ord) + ' €/mese'); return; }
+  // ritmo: mediana degli ultimi mesi chiusi, da confermare
+  const ks = Object.keys(D.chiusure).sort().slice(-clamp(num(D.mediaMesi)||3, 1, 12));
+  const proposta = Math.round(mediana(ks.map(k => num(D.chiusure[k].ordinario))));
+  const attuale = Math.round(num(D.outMens));
+  if (Math.abs(proposta - attuale) < 1){ toast(labMese(chiuso) + ' chiuso: il ritmo resta ' + eur(attuale) + ' €/mese'); return; }
+  const dettaglio = ks.map(k => `<div class="ev"><span>${esc(labMese(k))}</span><b>${eur(D.chiusure[k].ordinario)} €</b></div>`).join('');
+  modal({
+    title: labMese(chiuso) + ' chiuso',
+    body: `<p>Dai saldi risulta una spesa ordinaria di <b>${eur(ord)} €/mese</b>.</p>
+      <p>Propongo di passare <b>"Altre spese" da ${eur(attuale)} a ${eur(proposta)} €/mese</b>: è la mediana ${ks.length > 1 ? 'degli ultimi ' + ks.length + ' mesi chiusi' : "dell'unico mese chiuso"}.</p>
+      ${ks.length > 1 ? `<div class="eventi">${dettaglio}</div>` : ''}`,
+    buttons: [
+      {label:'Accetto ' + eur(proposta) + ' €', cls:'primary', onClick: () => {
+        D.outMens = proposta;
+        D.chiusure[chiuso].accettato = proposta;
+        D.snap[mese].outMens = proposta;
+        D.snap[mese].prevFine = previsioneMese(mese);
+        salva(); renderAll(); toast('Ritmo aggiornato: ' + eur(proposta) + ' €/mese');
+      }},
+      {label:'Tengo ' + eur(attuale) + ' €', onClick: () => { D.chiusure[chiuso].accettato = false; salva(); }}
+    ]
+  });
 }
 
 function apriAggiornaSaldi(){
