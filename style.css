@@ -415,8 +415,15 @@ html:is([data-tema="zohran"],[data-tema="zohran-chiaro"]) .toast{bottom:calc(var
 .conto .invx .chip{min-height:38px}
 html[data-tema="razionale"] :is(.mini div,.itab .pac){border-radius:0}
 
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;flex:none}
-.seg button{background:var(--card2);border:0;color:var(--dim);font-size:12.5px;padding:7px 11px;min-height:34px}
+.seg{display:flex;border:1px solid var(--line2);border-radius:10px;overflow:hidden;margin:4px 0 12px}
+.seg button{flex:1;background:var(--card2);border:0;color:var(--txt);font-size:14px;padding:8px 10px;min-height:40px}
 .seg button+button{border-left:1px solid var(--line)}
 .seg button.on{background:var(--op);color:var(--ontop);font-weight:600}
 html[data-tema="razionale"] .seg{border-radius:0}
+
+.fold{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;background:none;border:0;padding:2px 0;margin:0;text-align:left;color:inherit;min-height:36px}
+.fold h2{margin:0}
+.fold-r{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums}
+.fold .chev{font-style:normal;font-size:14px;transition:transform .15s}
+.fold[aria-expanded="true"]{margin-bottom:10px}
+.fold[aria-expanded="true"] .chev{transform:rotate(180deg)}

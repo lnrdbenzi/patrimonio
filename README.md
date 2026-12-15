@@ -74,4 +74,4 @@ Nella nuova app: **Altro → Importa** → incolla → *Importa*.
 
 ## Aggiornare l'app
 
-Sostituisci i file su GitHub (stessa procedura di caricamento). Se cambi `app.js` o `style.css`, aumenta anche il numero in `sw.js` (`patrimonio-v1.0.0` → `v1.0.1`) così i telefoni scaricano subito la nuova versione.
+Sostituisci i file su GitHub (stessa procedura di caricamento). Se cambi `app.js` o `style.css`, aumenta il numero di versione in `sw.js` e nei `?v=` di `index.html`, così i telefoni scaricano tutti i file della stessa versione.

@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.5.0';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -212,7 +212,7 @@ function renderTemi(){
 let D = clone(DEFAULT);
 
 /* stato dell'interfaccia (non salvato) */
-let uiOff = 0, meseSel = null, filtro = null, tabAttiva = 'andamento', zoomTipo = null;
+let uiOff = 0, meseSel = null, filtro = null, tabAttiva = 'andamento', zoomTipo = null, invAperto = false;
 
 /* =========================================================
    Motore
@@ -499,9 +499,10 @@ function svgInvConti(R, W, H, fs, key){
 }
 
 function paintInvest(R){
-  const el = $('#chartI'); if (!el.offsetParent) return;
   const fin = R.righe[R.righe.length-1];
   const oggi = R.inv0.reduce((a,b) => a+b, 0);
+  const sint = $('#invSint'); if (sint) sint.textContent = invAperto ? '' : eur(oggi) + ' → ' + eur(fin.inv) + ' €';
+  const el = $('#chartI'); if (!el || !el.offsetParent) return;
   const vers = fin.versato - oggi, cresc = fin.inv - fin.versato;
   $('#invKpi').innerHTML = `<div><span>Oggi</span><b>${eur(oggi)} €</b></div>
     <div><span>A ${esc(fin.lab)}</span><b style="color:var(--tot)">${eur(fin.inv)} €</b></div>
@@ -1429,6 +1430,13 @@ document.addEventListener('click', e => {
       break;
     }
     case 'syncInfo': infoSync(); break;
+    case 'invFold': {
+      invAperto = !invAperto;
+      $('#invBody').classList.toggle('hidden', !invAperto);
+      b.setAttribute('aria-expanded', invAperto);
+      paintInvest(calcola());
+      break;
+    }
     case 'invVista': {
       D.invVista = b.dataset.v === 'totale' ? 'totale' : 'conti';
       salva(); paintInvest(calcola());
