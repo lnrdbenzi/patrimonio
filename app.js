@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.17.0';
+const APP_VERSION = '1.18.0';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -980,17 +980,24 @@ function optMesi(val, vuoto){
 }
 
 function renderConti(){
-  const GR = [['operativo','var(--op)'],['riserva','var(--ris)'],['investito','var(--tot)'],['buoni','var(--buoni)']];
+  const GR = [['operativo','var(--op)','Ci passano stipendio e spese di tutti i giorni'],
+              ['riserva','var(--ris)',"Si tocca solo se l'operativo e la carta non bastano"],
+              ['investito','var(--tot)','PAC, saveback e rendimento stimato'],
+              ['buoni','var(--buoni)','Buoni pasto: si consumano, non si spostano']];
   let h = '';
-  for (const [t,col] of GR){
+  for (const [t,col,desc] of GR){
     const sel = D.conti.map((c,i) => ({c,i})).filter(o => o.c.t === t);
-    h += `<div class="grp"><span>${TIPI[t]}</span><b id="sub-${t}" style="color:${col}"></b></div>`;
+    h += `<section class="tgrp" style="--tc:${col}">
+      <div class="grp"><span><i class="tdot"></i>${TIPI[t]}</span><b id="sub-${t}"></b></div>
+      <p class="tdesc">${esc(desc)}</p>`;
     for (const {c,i} of sel){
       h += `<div class="conto">
         <input class="nome" value="${esc(c.n)}" data-conto="${i}" data-f="n" placeholder="Nome del conto" aria-label="Nome del conto" autocomplete="off">
-        <select data-conto="${i}" data-f="t" aria-label="Tipo">${Object.keys(TIPI).map(k => `<option value="${k}"${k === c.t ? ' selected' : ''}>${TIPI[k]}</option>`).join('')}</select>
         <input class="imp" inputmode="decimal" value="${esc(fmtIn(c.v))}" data-conto="${i}" data-f="v" aria-label="Saldo" autocomplete="off">
-        <button class="x" data-act="delConto" data-i="${i}" aria-label="Elimina conto">×</button>
+        <div class="cmeta">
+          <label class="tsel">Tipo<select data-conto="${i}" data-f="t" aria-label="Tipo">${Object.keys(TIPI).map(k => `<option value="${k}"${k === c.t ? ' selected' : ''}>${TIPI[k]}</option>`).join('')}</select></label>
+          <button class="x" data-act="delConto" data-i="${i}" aria-label="Elimina conto">×</button>
+        </div>
         ${t === 'investito' ? `<div class="invx">
           <label>Rend. % annuo<input class="imp" inputmode="decimal" data-conto="${i}" data-f="r" value="${c.r != null ? esc(fmtIn(c.r)) : ''}" placeholder="${esc(fmtIn(D.rend))}" autocomplete="off"></label>
           <label>PAC €<input class="imp" inputmode="decimal" data-conto="${i}" data-f="pacImp" value="${num(c.pacImp) ? esc(fmtIn(c.pacImp)) : ''}" placeholder="0" autocomplete="off"></label>
@@ -998,6 +1005,7 @@ function renderConti(){
         </div>` : ''}</div>`;
     }
     if (!sel.length) h += `<p class="vuoto" style="margin:8px 0;text-align:left;font-size:12.5px">Nessun conto di questo tipo</p>`;
+    h += `</section>`;
   }
   $('#conti').innerHTML = h;
   paintTotConti();

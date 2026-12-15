@@ -475,3 +475,21 @@ html #verdetto .vr.carta{color:var(--op)}
 
 /* sottotitolo dei grafici: sempre leggibile, senza maiuscole del tema */
 html .sott, html[data-tema] .sott{font-family:var(--font);font-size:12px;font-weight:400;font-style:normal;color:var(--dim);text-transform:none;letter-spacing:0;margin-top:3px}
+
+/* conti: un blocco per tipo, ogni conto separato */
+.tgrp{border-left:3px solid var(--tc);padding:0 0 0 12px;margin:22px 0 30px}
+html .tgrp .grp, html[data-tema] .tgrp .grp{color:var(--tc);font-size:13px;font-weight:600;margin:0 0 2px;padding:0;border:0}
+.tgrp .grp b{color:var(--tc);font-size:17px}
+.tdot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--tc);margin-right:8px;vertical-align:1px}
+.tdesc{font-size:12.5px;color:var(--dim);margin:0 0 6px;line-height:1.35}
+.tgrp .conto{grid-template-columns:1fr 130px;grid-template-areas:"n v" "m m";gap:6px 10px;padding:14px 0;border-bottom:1px solid var(--line)}
+.tgrp .conto:last-of-type{border-bottom:0}
+html .tgrp .conto .nome, html[data-tema] .tgrp .conto .nome{background:transparent;border:0;border-bottom:1px solid transparent;border-radius:0;box-shadow:none;padding:6px 0;font-weight:600;font-size:16px;min-height:0}
+html .tgrp .conto .nome:focus{border-bottom-color:var(--tc);outline:0}
+.tgrp .conto > .imp{grid-area:v;font-weight:600}
+.tgrp .cmeta{grid-area:m;display:flex;align-items:center;gap:8px}
+.tgrp .tsel{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim);margin:0}
+html .tgrp .tsel select, html[data-tema] .tgrp .tsel select{width:auto;min-height:32px;font-size:12.5px;padding:4px 30px 4px 10px;margin:0}
+.tgrp .cmeta .x{margin-left:auto;width:36px;height:32px;min-height:32px}
+.tgrp .conto .invx{grid-column:1/-1}
+@media(min-width:640px){ .tgrp .conto{grid-template-columns:1fr 160px;grid-template-areas:"n v" "m m"} }
