@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.0';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -84,7 +84,7 @@ const DEFAULT = {
   autoRitmo:true, mediaMesi:3,
   gStart:1, ccm:{}, snap:{}, chiusure:{},
   rics:[], movs:[],
-  tema:'scuro', rendOn:false, rend:4, saveback:11
+  tema:'scuro', rendOn:false, rend:4, saveback:11, invVista:'conti'
 };
 
 function normalizza(o){
@@ -99,6 +99,7 @@ function normalizza(o){
     return x;
   });
   d.saveback = Math.max(0, num(d.saveback));
+  d.invVista = d.invVista === 'totale' ? 'totale' : 'conti';
   d.rics = d.rics.filter(r => r && typeof r === 'object').map(r => ({
     n:String(r.n ?? ''), g:clamp(num(r.g)||1, 1, 31), v:num(r.v),
     da:okMese(r.da) ? r.da : meseOggi(), a:okMese(r.a) ? r.a : shift(meseOggi(), 11)}));
@@ -474,6 +475,29 @@ function svgInv(R, W, H, fs, key){
     ${lab}${CUR(P,H)}</svg>`;
 }
 
+const COL_INV = ['var(--op)','var(--ris)','var(--tot)','var(--inv)','var(--buoni)','var(--bad)','var(--dim)'];
+function svgInvConti(R, W, H, fs, key){
+  const pts = R.righe, n = pts.length, nc = R.invC.length;
+  const P = {t:12, r:12, b:24, l:Math.round(fs*4.6)};
+  const vals = pts.flatMap(p => p.invDet).concat(R.inv0);
+  let mn = Math.min(0, ...vals), mx = Math.max(...vals);
+  const pad = (mx-mn)*0.1 || 300; mn = Math.max(0, Math.floor((mn-pad)/500)*500); mx = Math.ceil((mx+pad)/500)*500;
+  if (mx === mn) mx = mn + 1000;
+  const X = i => P.l + (W-P.l-P.r) * (n > 1 ? i/(n-1) : .5);
+  const Y = v => P.t + (H-P.t-P.b) * (1 - (v-mn)/(mx-mn));
+  const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor((W-P.l-P.r)/48))));
+  let lab = '', linee = '';
+  pts.forEach((p,i) => { if (i % every === 0) lab += `<text x="${X(i).toFixed(1)}" y="${H-7}" fill="var(--dim)" font-size="${fs}" text-anchor="${i===0?'start':(i===n-1?'end':'middle')}">${p.lab}</text>`; });
+  for (let k = 0; k < nc; k++){
+    const col = COL_INV[k % COL_INV.length];
+    linee += `<path d="${pts.map((p,i) => (i?'L':'M') + X(i).toFixed(1) + ' ' + Y(p.invDet[k]).toFixed(1)).join(' ')}" fill="none" stroke="${col}" stroke-width="2.3"${k >= COL_INV.length ? ' stroke-dasharray="5 4"' : ''}/>`;
+  }
+  if (key) HOV[key] = {W, pts: pts.map((p,i) => ({x:X(i), ys:[], lab:p.lab2,
+    rows: R.invC.map((c,k) => [c.n || 'Senza nome', p.invDet[k]]).concat([['Totale', p.inv]])}))};
+  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Investimenti per conto">
+    ${griglia(mn, mx, Y, P, W, fs)}${linee}${lab}${CUR(P,H)}</svg>`;
+}
+
 function paintInvest(R){
   const el = $('#chartI'); if (!el.offsetParent) return;
   const fin = R.righe[R.righe.length-1];
@@ -483,9 +507,14 @@ function paintInvest(R){
     <div><span>A ${esc(fin.lab)}</span><b style="color:var(--tot)">${eur(fin.inv)} €</b></div>
     <div><span>Crescita</span><b class="${cresc < 0 ? 'neg' : ''}">${cresc >= 0 ? '+' : ''}${eur(cresc)} €</b></div>`;
   const d = dimGrafico(el);
-  el.innerHTML = svgInv(R, d.W, Math.round(d.H * 0.8), d.fs, 'chartI');
+  const perConto = D.invVista !== 'totale';
+  $$('[data-act="invVista"]').forEach(b => { const on = b.dataset.v === (perConto ? 'conti' : 'totale'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  el.innerHTML = perConto ? svgInvConti(R, d.W, Math.round(d.H * 0.85), d.fs, 'chartI') : svgInv(R, d.W, Math.round(d.H * 0.8), d.fs, 'chartI');
   attachHover('chartI');
-  const righe = R.invC.map((c,i) => `<tr><td>${esc(c.n || 'Senza nome')}${R.quota[i] > 0 ? '<span class="pac">PAC</span>' : ''}</td>
+  $('#invLeg').innerHTML = perConto
+    ? R.invC.map((c,k) => `<span><i class="dot" style="background:${COL_INV[k % COL_INV.length]}"></i>${esc(c.n || 'Senza nome')}</span>`).join('')
+    : `<span><i class="dot" style="background:var(--tot)"></i>Valore stimato</span><span><i class="dot" style="background:var(--dim)"></i>Versato</span>`;
+  const righe = R.invC.map((c,i) => `<tr><td>${perConto ? `<i class="dot" style="background:${COL_INV[i % COL_INV.length]}"></i>` : ''}${esc(c.n || 'Senza nome')}${R.quota[i] > 0 ? '<span class="pac">PAC</span>' : ''}</td>
       <td>${eur(R.inv0[i])}</td><td>${eur(fin.invDet[i])}</td><td>${D.rendOn ? fmtIn(tassoConto(c)) + '%' : '-'}</td></tr>`).join('');
   $('#invTab').innerHTML = `<table class="itab"><tr><th>Conto</th><th>Oggi</th><th>${esc(fin.lab)}</th><th>Rend.</th></tr>${righe}
     <tr class="tot"><td>Totale</td><td>${eur(oggi)}</td><td>${eur(fin.inv)}</td><td></td></tr></table>`;
@@ -1400,6 +1429,11 @@ document.addEventListener('click', e => {
       break;
     }
     case 'syncInfo': infoSync(); break;
+    case 'invVista': {
+      D.invVista = b.dataset.v === 'totale' ? 'totale' : 'conti';
+      salva(); paintInvest(calcola());
+      break;
+    }
     case 'pacConto': {
       const c = D.conti[i]; if (!c) break;
       c.pac = !isPac(c); salva();

@@ -57,13 +57,15 @@
     </div>
 
     <div class="card">
-      <h2 data-t="hInv">Investimenti</h2>
+      <div class="card-h">
+        <h2 data-t="hInv">Investimenti</h2>
+        <div class="seg" role="group" aria-label="Vista investimenti">
+          <button data-act="invVista" data-v="conti">Per conto</button><button data-act="invVista" data-v="totale">Totale</button>
+        </div>
+      </div>
       <div class="mini" id="invKpi"></div>
       <div class="cw"><div class="chart" id="chartI"></div><div class="tip"></div></div>
-      <div class="legend">
-        <span><i class="dot" style="background:var(--tot)"></i>Valore stimato</span>
-        <span><i class="dot" style="background:var(--dim)"></i>Versato</span>
-      </div>
+      <div class="legend" id="invLeg"></div>
       <div id="invTab"></div>
       <p class="note" id="invNota"></p>
     </div>

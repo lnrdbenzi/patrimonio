@@ -414,3 +414,9 @@ html:is([data-tema="zohran"],[data-tema="zohran-chiaro"]) .toast{bottom:calc(var
 .conto .invx input{width:76px;min-height:38px;text-align:right;margin:0}
 .conto .invx .chip{min-height:38px}
 html[data-tema="razionale"] :is(.mini div,.itab .pac){border-radius:0}
+
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;flex:none}
+.seg button{background:var(--card2);border:0;color:var(--dim);font-size:12.5px;padding:7px 11px;min-height:34px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--op);color:var(--ontop);font-weight:600}
+html[data-tema="razionale"] .seg{border-radius:0}
