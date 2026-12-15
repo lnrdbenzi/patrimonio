@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.15.0';
+const APP_VERSION = '1.16.0';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -215,6 +215,31 @@ let D = clone(DEFAULT);
 
 /* stato dell'interfaccia (non salvato) */
 let uiOff = 0, meseSel = null, filtro = null, tabAttiva = 'andamento', zoomTipo = null, invAperto = false, movNuovo = null;
+const UI_KEY = 'patrimonio_ui';
+let pieghe = {ogni:false, ric:false, mov:false};
+try { const u = JSON.parse(localStorage.getItem(UI_KEY) || '{}'); for (const k in pieghe) if (typeof u[k] === 'boolean') pieghe[k] = u[k]; } catch(e){}
+function apriPiega(k, on){
+  pieghe[k] = on;
+  try { localStorage.setItem(UI_KEY, JSON.stringify(pieghe)); } catch(e){}
+  applicaPieghe();
+}
+function applicaPieghe(){
+  for (const k in pieghe){
+    const body = document.getElementById('fold-' + k), b = document.querySelector(`[data-act="fold"][data-f="${k}"]`);
+    if (body) body.classList.toggle('hidden', !pieghe[k]);
+    if (b) b.setAttribute('aria-expanded', pieghe[k]);
+  }
+  paintSintesi();
+}
+function paintSintesi(){
+  const set = (k, t) => { const el = document.getElementById('sint-' + k); if (el) el.textContent = pieghe[k] ? '' : t; };
+  set('ogni', '+' + eur(D.inMens) + ' · −' + eur(D.outMens) + ' €');
+  const att = D.rics.filter(r => statoRic(r).on);
+  set('ric', att.length ? att.length + (att.length === 1 ? ' attiva' : ' attive') + ' · −' + eur(att.reduce((t, r) => t + Math.abs(num(r.v)), 0)) + ' €' : 'nessuna attiva');
+  const mc = meseCorr(), qui = D.movs.filter(m => m.m === mc);
+  const net = qui.reduce((t, m) => t + segno(m) * Math.abs(num(m.v)), 0);
+  set('mov', labBreve(mc) + ': ' + (qui.length ? qui.length + (qui.length === 1 ? ' voce' : ' voci') + ' · ' + (net < 0 ? '−' : '+') + eur(Math.abs(net)) + ' €' : 'nessuna voce'));
+}
 
 /* =========================================================
    Motore
@@ -615,6 +640,7 @@ function paint(){
   paintStorico();
   paintTotConti();
   notaGiorno();
+  paintSintesi();
   setDataSaldi();
   if (tabAttiva === 'andamento') paintGrafici(R);
   if (zoomTipo) paintZoom(R);
@@ -1092,6 +1118,7 @@ function renderAll(){
   renderConti();
   renderRics();
   renderMovs();
+  applicaPieghe();
   renderAccount();
   $('#mesi').dataset.keys = '';
   paint();
@@ -1518,7 +1545,7 @@ document.addEventListener('click', e => {
     case 'addOggi': {
       const oggi = new Date(), mc = meseCorr();
       const nuovo = {n:'', m:mc, v:0, s:-1, g:mc === meseOggi() ? oggi.getDate() : 15, cc:false};
-      movNuovo = nuovo;
+      movNuovo = nuovo; if (!pieghe.mov) apriPiega('mov', true);
       D.movs.push(nuovo); ordinaMovs(); filtro = mc; salva(); renderMovs(); paint();
       const idx = D.movs.indexOf(nuovo);
       const el = $(`#movs [data-mov="${idx}"][data-f="n"]`); if (el){ el.scrollIntoView({block:'center'}); el.focus(); }
@@ -1569,6 +1596,7 @@ document.addEventListener('click', e => {
       break;
     }
     case 'syncInfo': infoSync(); break;
+    case 'fold': apriPiega(b.dataset.f, !pieghe[b.dataset.f]); break;
     case 'invFold': {
       invAperto = !invAperto;
       $('#invBody').classList.toggle('hidden', !invAperto);

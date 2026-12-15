@@ -14,7 +14,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=1.15.0">
+<link rel="stylesheet" href="style.css?v=1.16.0">
 <script>try{var c=JSON.parse(localStorage.getItem('patrimonio_app_v1'));if(c&&c.D&&c.D.tema)document.documentElement.dataset.tema=c.D.tema;}catch(e){}</script>
 </head>
 <body>
@@ -109,8 +109,11 @@
   <!-- MOVIMENTI -->
   <section class="tab" id="tab-movimenti">
     <button class="btn primary wide" data-act="addOggi" data-t="bSpesa" style="margin-bottom:12px">− Spesa di oggi</button>
-    <div class="card">
-      <h2>Ogni mese</h2>
+    <div class="card box">
+      <button class="fold" data-act="fold" data-f="ogni" aria-expanded="false" aria-controls="fold-ogni">
+        <h2>Ogni mese</h2><span class="fold-r"><span id="sint-ogni"></span><i class="chev">▾</i></span>
+      </button>
+      <div id="fold-ogni" class="hidden">
       <div class="g3">
         <label>Entrate<input inputmode="decimal" data-k="inMens" autocomplete="off"></label>
         <label>Altre spese<input inputmode="decimal" data-k="outMens" autocomplete="off"></label>
@@ -127,21 +130,30 @@
       </div>
       <p class="note acc" id="notaGiorno"></p>
       <p class="note">"Altre spese" è tutto quello che non segni sotto, spalmato sui giorni. Con il ritmo automatico si corregge da solo a ogni chiusura del mese.</p>
+      </div>
     </div>
 
-    <div class="card">
-      <h2>Spese fisse datate</h2>
+    <div class="card box">
+      <button class="fold" data-act="fold" data-f="ric" aria-expanded="false" aria-controls="fold-ric">
+        <h2>Spese fisse datate</h2><span class="fold-r"><span id="sint-ric"></span><i class="chev">▾</i></span>
+      </button>
+      <div id="fold-ric" class="hidden">
       <div id="rics"></div>
       <button class="add" data-act="addRic">+ Aggiungi spesa fissa</button>
       <p class="note">Ogni voce si ferma da sola dopo l'ultimo mese.</p>
+      </div>
     </div>
 
-    <div class="card">
-      <h2>Una tantum</h2>
+    <div class="card box">
+      <button class="fold" data-act="fold" data-f="mov" aria-expanded="false" aria-controls="fold-mov">
+        <h2>Una tantum</h2><span class="fold-r"><span id="sint-mov"></span><i class="chev">▾</i></span>
+      </button>
+      <div id="fold-mov" class="hidden">
       <select id="filtroMese" aria-label="Filtra per mese"></select>
       <div id="movs"></div>
       <button class="add" data-act="addMov">+ Aggiungi movimento</button>
       <p class="note">Il tasto − / + sceglie uscita o entrata. "Carta": l'uscita arriva con l'addebito del mese dopo. ⧉ copia la voce al mese successivo.</p>
+      </div>
     </div>
   </section>
 
@@ -277,8 +289,8 @@
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <noscript><p style="padding:20px">Serve JavaScript.</p></noscript>
-<script src="config.js?v=1.15.0"></script>
-<script src="vendor/supabase.js?v=1.15.0"></script>
-<script src="app.js?v=1.15.0"></script>
+<script src="config.js?v=1.16.0"></script>
+<script src="vendor/supabase.js?v=1.16.0"></script>
+<script src="app.js?v=1.16.0"></script>
 </body>
 </html>
