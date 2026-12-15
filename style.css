@@ -410,9 +410,10 @@ html:is([data-tema="zohran"],[data-tema="zohran-chiaro"]) .toast{bottom:calc(var
 .itab th:first-child,.itab td:first-child{text-align:left;white-space:normal}
 .itab tr.tot td{font-weight:700;border-bottom:0}
 .itab .pac{font-size:10px;color:var(--op);border:1px solid var(--op);border-radius:8px;padding:0 5px;margin-left:5px;vertical-align:1px}
-.conto .invx{grid-column:1/-1;display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--dim)}
-.conto .invx input{width:76px;min-height:38px;text-align:right;margin:0}
-.conto .invx .chip{min-height:38px}
+.conto .invx{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:8px;align-items:end}
+.conto .invx label{font-size:11.5px}
+.conto .invx input,.conto .invx select{min-height:40px;margin-top:3px}
+.conto .invx input{text-align:right}
 html[data-tema="razionale"] :is(.mini div,.itab .pac){border-radius:0}
 
 .seg{display:flex;border:1px solid var(--line2);border-radius:10px;overflow:hidden;margin:4px 0 12px}
@@ -427,3 +428,8 @@ html[data-tema="razionale"] .seg{border-radius:0}
 .fold .chev{font-style:normal;font-size:14px;transition:transform .15s}
 .fold[aria-expanded="true"]{margin-bottom:10px}
 .fold[aria-expanded="true"] .chev{transform:rotate(180deg)}
+
+.legend .ln{display:inline-block;width:18px;height:0;border-top:2.5px solid currentColor;margin-right:6px;vertical-align:middle}
+.legend .ln.dash{border-top-style:dashed}
+.itab .pac{white-space:nowrap}
+#notaPac:empty{display:none}
