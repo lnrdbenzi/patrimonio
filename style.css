@@ -993,3 +993,11 @@ html[data-tema="dollaro"] #mesi .mese:not(.l1,.l2,.l3,.l4){border-left:2px solid
 html[data-tema="dollaro"] #mesi .mh b{font-size:calc(16px * var(--fz))}
 html[data-tema="dollaro"] :is(#tab-conti) .tgrp .conto .nome{border-bottom:1px solid transparent;font-size:calc(16px * var(--fz));padding:6px 0}
 html[data-tema="dollaro"] :is(#tab-conti) .tgrp .conto .nome:focus{border-bottom-color:var(--verde)}
+
+/* ======================= ZOHRAN: mesi come le altre card, capsula con l'ombra colorata dello stato ======================= */
+html:is([data-tema="zohran"],[data-tema="zohran-chiaro"]) #mesi .mese, html:is([data-tema="zohran"],[data-tema="zohran-chiaro"]) #mesi .mese:is(.l1,.l2,.l3,.l4){background:var(--card);border:2px solid var(--line2);border-radius:18px;padding:12px 14px 10px!important;margin:0 4px 20px 0!important;box-shadow:4px 5px 0 var(--sh, var(--arancio))}
+html[data-tema="zohran-chiaro"] #mesi .mese, html[data-tema="zohran-chiaro"] #mesi .mese:is(.l1,.l2,.l3,.l4){border-color:var(--blu)}
+html:is([data-tema="zohran"],[data-tema="zohran-chiaro"]) #mesi .mese.l1{--sh:var(--op)} html:is([data-tema="zohran"],[data-tema="zohran-chiaro"]) #mesi .mese.l2{--sh:var(--ris)} html:is([data-tema="zohran"],[data-tema="zohran-chiaro"]) #mesi .mese.l3{--sh:var(--inv)} html:is([data-tema="zohran"],[data-tema="zohran-chiaro"]) #mesi .mese.l4{--sh:var(--bad)}
+html:is([data-tema="zohran"],[data-tema="zohran-chiaro"]) #mesi .mh{padding-bottom:6px;margin-bottom:6px;border-bottom:2px dotted var(--line2)}
+html[data-tema="zohran-chiaro"] #mesi .mh{border-bottom-color:var(--line2)}
+html:is([data-tema="zohran"],[data-tema="zohran-chiaro"]) #mesi .mcc{border-top:2px dotted var(--line2)}
