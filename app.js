@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.29.3';
+const APP_VERSION = '1.30.0';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -100,6 +100,7 @@ function normalizza(o){
     if (typeof c.pac === 'boolean') x.pac = c.pac;
     if (num(c.pacImp) > 0) x.pacImp = Math.max(0, num(c.pacImp));
     if (['m','w','2m'].includes(c.pacFreq)) x.pacFreq = c.pacFreq;
+    if (num(c.vers) > 0) x.vers = Math.max(0, num(c.vers));
     return x;
   });
   d.saveback = Math.max(0, num(d.saveback));
@@ -244,7 +245,7 @@ let D = clone(DEFAULT);
 /* stato dell'interfaccia (non salvato) */
 let uiOff = 0, meseSel = null, filtro = null, tabAttiva = 'andamento', zoomTipo = null, invAperto = false, movNuovo = null, contoNuovo = null;
 const UI_KEY = 'patrimonio_ui';
-let pieghe = {ogni:false, ric:false, mov:false, cons:false, prev:false};
+let pieghe = {ogni:false, ric:false, mov:false, cons:false, prev:false, senzaInv:false, prevInv:false};
 let densita = 'largo';
 try { densita = localStorage.getItem('patrimonio_densita') === 'compatto' ? 'compatto' : 'largo'; } catch(e){}
 function applicaDensita(){
@@ -263,8 +264,12 @@ function applicaPieghe(){
     if (body) body.classList.toggle('hidden', !pieghe[k]);
     if (b) b.setAttribute('aria-expanded', pieghe[k]);
   }
-  const bp = $('[data-act="prevOn"]');
-  if (bp){ bp.classList.toggle('hidden', !D.conti.some(c => c.t === 'previdenza')); bp.classList.toggle('on', pieghe.prev); bp.setAttribute('aria-pressed', pieghe.prev); }
+  const haPrev = D.conti.some(c => c.t === 'previdenza'), haInv = D.conti.some(c => c.t === 'investito');
+  for (const [act, vis, on] of [['prevOn', haPrev, pieghe.prev], ['prevInvOn', haPrev, pieghe.prevInv], ['invOn', haInv, !pieghe.senzaInv]]){
+    const bt = $(`[data-act="${act}"]`); if (!bt) continue;
+    bt.classList.toggle('hidden', !vis); bt.classList.toggle('on', on); bt.setAttribute('aria-pressed', on);
+  }
+  const lt = $('#legTot'); if (lt) lt.textContent = pieghe.senzaInv ? 'Totale senza investimenti' : 'Totale';
   const vp = $('#vistaPrev'), vc = $('#vistaCons');
   if (vp && vc){ vp.classList.toggle('hidden', pieghe.cons); vc.classList.toggle('hidden', !pieghe.cons); }
   $$('[data-act="mesiVista"]').forEach(b => b.classList.toggle('on', (b.dataset.v === 'cons') === pieghe.cons));
@@ -435,6 +440,11 @@ function calcola(){
   }
   const fdC = invC.map(c => D.rendOn ? Math.pow(1 + tassoConto(c)/100, 1/365) : 1);
   const inv0 = invV.slice();
+  // previdenza: cresce col suo rendimento e con i versamenti dalla busta, fuori da ogni altro calcolo
+  const prevC = D.conti.filter(c => c.t === 'previdenza');
+  const prevV = prevC.map(c => num(c.v)), prev0 = prevV.slice();
+  const fdP = prevC.map(c => Math.pow(1 + (c.r != null ? num(c.r) : 0)/100, 1/365));
+  const versP = prevC.map(c => Math.max(0, num(c.vers)));
   let versato = sumInv();
   const sbM = Math.max(0, num(D.saveback));
   const rOp = tassoLiquido('operativo')/100/365, rRis = tassoLiquido('riserva')/100/365;
@@ -485,6 +495,7 @@ function calcola(){
       bal -= dOut + dSav; raw -= dOut + dSav;
       if (dSav){ for (let k = 0; k < invV.length; k++) invV[k] += dSav * quota[k]; versato += dSav; }
       if (D.rendOn) for (let k = 0; k < invV.length; k++) invV[k] *= fdC[k];
+      for (let k = 0; k < prevV.length; k++){ if (g === 1) prevV[k] += versP[k]; prevV[k] *= fdP[k]; }
       const qui = ev.filter(e => e.g === g);
       for (const e of qui){ bal += e.v; raw += e.v; }
       if (bal < 0){ const q = Math.min(-bal, Math.max(0, num(D.plafCC) - usatoCC)); usatoCC += q; bal += q; }
@@ -517,13 +528,13 @@ function calcola(){
     for (const x of ccVoci) voci.push(x.n + ' su carta');
     const inv = sumInv();
     righe.push({...m, N, from, apre, entra, esce, sav, op:bal, ris, inv, buoni, tot:bal+ris+inv+buoni, interessi:intOp+intRis,
-      invDet:invV.slice(), versato, saveback:sbMese,
+      invDet:invV.slice(), versato, saveback:sbMese, prev:prevV.reduce((s,v) => s + v, 0), prevDet:prevV.slice(),
       intacca, daInv, auto:usatoCC, ccOut, spostato, addebito, base,
       ccList:ccVoci.map(x => ({g:num(x.g)||15, n:x.n, v:num(x.v)})),
       alGiorno:dOut+dSav, serie, ev:ev.filter(e => e.g > from), voci});
   });
   const vis = righe.filter(r => r.key >= inizio());
-  return {op0, ris0, righe: vis.length ? vis : righe, invC, inv0, quota};
+  return {op0, ris0, righe: vis.length ? vis : righe, invC, inv0, quota, prevC, prev0};
 }
 
 /* =========================================================
@@ -556,8 +567,9 @@ const CUR = (P,H) => `<g class="cur" style="display:none"><line y1="${P.t}" y2="
 function svgMese(R, W, H, fs, key){
   const pts = R.righe, n = pts.length;
   const P = {t:12, r:12, b:24, l:Math.round(fs*4.6)};
-  const prev = pieghe.prev ? sommaTipo('previdenza') : 0;
-  const vals = pts.flatMap(p => [p.op, p.op+p.ris, p.tot].concat(prev ? [p.tot + prev] : []));
+  const conPrev = pieghe.prev && R.prevC.length, sI = pieghe.senzaInv;
+  const tot = p => p.tot - (sI ? p.inv : 0), totP = p => tot(p) + (conPrev ? p.prev : 0);
+  const vals = pts.flatMap(p => [p.op, p.op+p.ris, tot(p)].concat(conPrev ? [totP(p)] : []));
   let mn = Math.min(0, ...vals), mx = Math.max(0, ...vals);
   const pad = (mx-mn)*0.08 || 100; mn = Math.floor((mn-pad)/500)*500; mx = Math.ceil((mx+pad)/500)*500;
   if (mx === mn) mx = mn + 1000;
@@ -577,22 +589,22 @@ function svgMese(R, W, H, fs, key){
     if (lvl) dots += `<line x1="${X(i).toFixed(1)}" y1="${P.t}" x2="${X(i).toFixed(1)}" y2="${H-P.b}" stroke="${col}" stroke-width="${lvl===3?2:1.4}" opacity="${lvl===1?.22:(lvl===2?.35:.5)}"/>`;
     dots += `<circle cx="${X(i).toFixed(1)}" cy="${Y(p.op).toFixed(1)}" r="${rr}" fill="${col}"${lvl?' stroke="var(--bg)" stroke-width="1.5"':''}/>`;
   });
-  if (key) HOV[key] = {W, pts: pts.map((p,i) => ({x:X(i), ys:[Y(p.op), Y(p.op+p.ris), Y(p.tot)], lab:'Fine ' + p.lab2,
-    rows: [['Operativo',p.op],['Con riserva',p.op+p.ris],['Totale',p.tot]]
+  if (key) HOV[key] = {W, pts: pts.map((p,i) => ({x:X(i), ys:[Y(p.op), Y(p.op+p.ris), Y(tot(p))], lab:'Fine ' + p.lab2,
+    rows: [['Operativo',p.op],['Con riserva',p.op+p.ris],[sI ? 'Totale senza investimenti' : 'Totale',tot(p)]]
       .concat(p.ccOut > 0 ? [['Pagato con la carta',-p.ccOut]] : [])
       .concat(p.auto > 0 ? [['Coperto con la carta',p.auto]] : [])
       .concat(p.addebito > 0 ? [['Addebito carta mese prima',-p.addebito]] : [])
       .concat(p.intacca > 0 ? [['Dalla riserva',p.intacca]] : [])
       .concat(p.daInv > 0 ? [['Dagli investimenti',p.daInv]] : [])
       .concat(p.interessi >= 1 ? [['Interessi',p.interessi]] : [])
-      .concat(prev ? [['Con previdenza',p.tot + prev]] : [])}))};
+      .concat(conPrev ? [['Con previdenza',totP(p)]] : [])}))};
   const gid = 'gm' + key;
   return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Andamento mensile">
     <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--op)" stop-opacity=".3"/><stop offset="100%" stop-color="var(--op)" stop-opacity="0"/></linearGradient></defs>
     ${griglia(mn, mx, Y, P, W, fs)}
     <path d="${area}" fill="url(#${gid})"/>
-    ${prev ? `<path d="${path(p => p.tot + prev)}" fill="none" stroke="var(--dim)" stroke-width="1.6" stroke-dasharray="2 4" opacity=".85"/>` : ''}
-    <path d="${path(p => p.tot)}" fill="none" stroke="var(--tot)" stroke-width="2"/>
+    ${conPrev ? `<path d="${path(totP)}" fill="none" stroke="var(--dim)" stroke-width="1.6" stroke-dasharray="2 4" opacity=".85"/>` : ''}
+    <path d="${path(tot)}" fill="none" stroke="var(--tot)" stroke-width="2"/>
     <path d="${path(p => p.op+p.ris)}" fill="none" stroke="var(--ris)" stroke-width="2" stroke-dasharray="5 4"/>
     <path d="${path(p => p.op)}" fill="none" stroke="var(--op)" stroke-width="2.6"/>
     ${dots}${lab}${CUR(P,H)}</svg>`;
@@ -661,7 +673,8 @@ function svgGiorno(G, W, H, fs, key){
 function svgInv(R, W, H, fs, key){
   const pts = R.righe, n = pts.length;
   const P = {t:12, r:12, b:24, l:Math.round(fs*4.6)};
-  const vals = pts.flatMap(p => [p.inv, p.versato]).concat([R.inv0.reduce((a,b) => a+b, 0)]);
+  const cp = pieghe.prevInv && R.prevC.length;
+  const vals = pts.flatMap(p => [p.inv, p.versato].concat(cp ? [p.inv + p.prev] : [])).concat([R.inv0.reduce((a,b) => a+b, 0)]);
   let mn = Math.min(...vals), mx = Math.max(...vals);
   const pad = (mx-mn)*0.15 || 300; mn = Math.max(0, Math.floor((mn-pad)/500)*500); mx = Math.ceil((mx+pad)/500)*500;
   if (mx === mn) mx = mn + 1000;
@@ -673,12 +686,13 @@ function svgInv(R, W, H, fs, key){
   let lab = '';
   pts.forEach((p,i) => { if (i % every === 0) lab += `<text x="${X(i).toFixed(1)}" y="${H-7}" fill="var(--dim)" font-size="${fs}" text-anchor="${i===0?'start':(i===n-1?'end':'middle')}">${p.lab}</text>`; });
   if (key) HOV[key] = {W, pts: pts.map((p,i) => ({x:X(i), ys:[Y(p.versato), Y(p.inv)], lab:'Fine ' + p.lab2,
-    rows:[['Solo saldo',p.versato],['Con rendimento',p.inv],['Differenza',p.inv - p.versato]].concat(p.saveback ? [['Saveback del mese',p.saveback]] : [])}))};
+    rows:[['Solo saldo',p.versato],['Con rendimento',p.inv],['Differenza',p.inv - p.versato]].concat(p.saveback ? [['Saveback del mese',p.saveback]] : []).concat(cp ? [['Con previdenza',p.inv + p.prev]] : [])}))};
   return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Investimenti">
     ${griglia(mn, mx, Y, P, W, fs)}
     <path d="${gain}" fill="var(--op)" opacity=".13"/>
     <path d="${path(p => p.versato)}" fill="none" stroke="var(--tot)" stroke-width="2.6"/>
     <path d="${path(p => p.inv)}" fill="none" stroke="var(--op)" stroke-width="2.2" stroke-dasharray="6 4"/>
+    ${cp ? `<path d="${path(p => p.inv + p.prev)}" fill="none" stroke="var(--dim)" stroke-width="1.8" stroke-dasharray="2 4"/>` : ''}
     ${pts.map((p,i) => `<circle cx="${X(i).toFixed(1)}" cy="${Y(p.versato).toFixed(1)}" r="${fs>12?3.4:2.6}" fill="var(--tot)"/>`).join('')}
     ${lab}${CUR(P,H)}</svg>`;
 }
@@ -687,7 +701,8 @@ const COL_INV = ['var(--op)','var(--ris)','var(--tot)','var(--inv)','var(--buoni
 function svgInvConti(R, W, H, fs, key){
   const pts = R.righe, n = pts.length, nc = R.invC.length;
   const P = {t:12, r:12, b:24, l:Math.round(fs*4.6)};
-  const vals = pts.flatMap(p => p.invDet).concat(R.inv0);
+  const cp = pieghe.prevInv && R.prevC.length;
+  const vals = pts.flatMap(p => cp ? p.invDet.concat(p.prevDet) : p.invDet).concat(R.inv0);
   let mn = Math.min(0, ...vals), mx = Math.max(...vals);
   const pad = (mx-mn)*0.1 || 300; mn = Math.max(0, Math.floor((mn-pad)/500)*500); mx = Math.ceil((mx+pad)/500)*500;
   if (mx === mn) mx = mn + 1000;
@@ -700,8 +715,9 @@ function svgInvConti(R, W, H, fs, key){
     const col = COL_INV[k % COL_INV.length];
     linee += `<path d="${pts.map((p,i) => (i?'L':'M') + X(i).toFixed(1) + ' ' + Y(p.invDet[k]).toFixed(1)).join(' ')}" fill="none" stroke="${col}" stroke-width="2.3"${k >= COL_INV.length ? ' stroke-dasharray="5 4"' : ''}/>`;
   }
+  if (cp) R.prevC.forEach((c,k) => { linee += `<path d="${pts.map((p,i) => (i?'L':'M') + X(i).toFixed(1) + ' ' + Y(p.prevDet[k]).toFixed(1)).join(' ')}" fill="none" stroke="var(--dim)" stroke-width="1.8" stroke-dasharray="2 4"/>`; });
   if (key) HOV[key] = {W, pts: pts.map((p,i) => ({x:X(i), ys:[], lab:p.lab2,
-    rows: R.invC.map((c,k) => [c.n || 'Senza nome', p.invDet[k]]).concat([['Totale', p.inv]])}))};
+    rows: R.invC.map((c,k) => [c.n || 'Senza nome', p.invDet[k]]).concat([['Totale', p.inv]]).concat(cp ? R.prevC.map((c,k) => [(c.n || 'Previdenza') + ' (previdenza)', p.prevDet[k]]) : [])}))};
   return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Investimenti per conto">
     ${griglia(mn, mx, Y, P, W, fs)}${linee}${lab}${CUR(P,H)}</svg>`;
 }
@@ -725,8 +741,11 @@ function paintInvest(R){
     : `<span style="color:var(--tot)"><i class="ln"></i><span style="color:var(--dim)">Solo saldo</span></span><span style="color:var(--op)"><i class="ln dash"></i><span style="color:var(--dim)">Con rendimento</span></span>`;
   const righe = R.invC.map((c,i) => `<tr><td>${perConto ? `<i class="dot" style="background:${COL_INV[i % COL_INV.length]}"></i>` : ''}${esc(c.n || 'Senza nome')}${R.quota[i] > 0 ? `<span class="pac">${pacMeseConto(c) > 0 ? eur(c.pacImp) + ' €' + FREQ_BREVE[c.pacFreq] : 'PAC'}</span>` : ''}</td>
       <td>${eur(R.inv0[i])}</td><td>${eur(fin.invDet[i])}</td><td>${D.rendOn ? fmtIn(tassoConto(c)) + '%' : '-'}</td></tr>`).join('');
+  const cp = pieghe.prevInv && R.prevC.length;
+  const righeP = cp ? R.prevC.map((c,k) => `<tr class="prevr"><td><i class="ln dash"></i>${esc(c.n || 'Previdenza')}</td><td>${eur(R.prev0[k])}</td><td>${eur(fin.prevDet[k])}</td><td>${c.r != null ? fmtIn(num(c.r)) + '%' : '-'}</td></tr>`).join('') : '';
   $('#invTab').innerHTML = `<table class="itab"><tr><th>Conto</th><th>Oggi</th><th>${esc(fin.lab)}</th><th>Rend.</th></tr>${righe}
-    <tr class="tot"><td>Totale</td><td>${eur(oggi)}</td><td>${eur(fin.inv)}</td><td></td></tr></table>`;
+    <tr class="tot"><td>Totale</td><td>${eur(oggi)}</td><td>${eur(fin.inv)}</td><td></td></tr>${righeP}
+    ${cp ? `<tr class="tot prevr"><td>Con previdenza</td><td>${eur(oggi + R.prev0.reduce((s,v) => s + v, 0))}</td><td>${eur(fin.inv + fin.prev)}</td><td></td></tr>` : ''}</table>`;
   paintPerf();
   $('#invNota').textContent = `Versi ${eur(vers)} € in ${R.righe.length} mesi: PAC ${eur(pacMensile())} €/mese più Saveback ${eur(D.saveback)} € il 1° del mese, divisi tra i conti ${pacPerConto() ? 'in proporzione al loro PAC' : 'con PAC in proporzione al valore'}. `
     + (D.rendOn ? 'Il rendimento è una stima, non una promessa.' : 'Rendimento spento: la crescita è solo quello che versi. Lo accendi in Altro → Scenario.');
@@ -1225,7 +1244,7 @@ function renderConti(){
               ['riserva','var(--ris)',"Si tocca solo se l'operativo e la carta non bastano"],
               ['investito','var(--tot)','PAC, saveback e rendimento stimato'],
               ['buoni','var(--buoni)','Buoni pasto: si consumano, non si spostano'],
-              ['previdenza','var(--dim)','Fondo pensione: bloccato. Conta nel patrimonio, mai nei calcoli. Si aggiorna solo qui']];
+              ['previdenza','var(--dim)','Fondo pensione: bloccato, mai nei calcoli. Rendimento e versamenti dalla busta servono solo a vederlo crescere. Si aggiorna solo qui']];
   const riga = (c, i, t) => `<div class="conto">
         <input class="nome" value="${esc(c.n)}" data-conto="${i}" data-f="n" placeholder="Nome del conto" aria-label="Nome del conto" autocomplete="off">
         <input class="imp" inputmode="decimal" value="${esc(fmtIn(c.v))}" data-conto="${i}" data-f="v" aria-label="Saldo" autocomplete="off">
@@ -1238,6 +1257,11 @@ function renderConti(){
           <label>Rend. % annuo<input class="imp" inputmode="decimal" data-conto="${i}" data-f="r" value="${c.r != null ? esc(fmtIn(c.r)) : ''}" placeholder="${esc(fmtIn(D.rend))}" autocomplete="off"></label>
           <label>PAC €<input class="imp" inputmode="decimal" data-conto="${i}" data-f="pacImp" value="${num(c.pacImp) ? esc(fmtIn(c.pacImp)) : ''}" placeholder="0" autocomplete="off"></label>
           <label>Frequenza<select data-conto="${i}" data-f="pacFreq"><option value="">Nessun PAC</option>${Object.entries(FREQ).map(([k,v]) => `<option value="${k}"${c.pacFreq === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
+        </div>` : ''}
+        ${t === 'previdenza' ? `<div class="invx">
+          <label>Rend. % annuo<input class="imp" inputmode="decimal" data-conto="${i}" data-f="r" value="${c.r != null ? esc(fmtIn(c.r)) : ''}" placeholder="0" autocomplete="off"></label>
+          <label>Versi €/mese<input class="imp" inputmode="decimal" data-conto="${i}" data-f="vers" value="${num(c.vers) ? esc(fmtIn(c.vers)) : ''}" placeholder="0" autocomplete="off"></label>
+          <span></span>
         </div>` : ''}</div>`;
   let h = '';
   // conto appena aggiunto: in cima e a contrasto, finché non scegli il tipo
@@ -1855,6 +1879,8 @@ document.addEventListener('click', e => {
     case 'syncInfo': infoSync(); break;
     case 'fold': apriPiega(b.dataset.f, !pieghe[b.dataset.f]); break;
     case 'prevOn': apriPiega('prev', !pieghe.prev); paint(); break;
+    case 'invOn': apriPiega('senzaInv', !pieghe.senzaInv); paint(); break;
+    case 'prevInvOn': apriPiega('prevInv', !pieghe.prevInv); paint(); break;
     case 'mesiVista': apriPiega('cons', b.dataset.v === 'cons'); if (pieghe.cons) paintStorico(); break;
     case 'invFold': {
       invAperto = !invAperto;
@@ -1908,6 +1934,7 @@ document.addEventListener('input', e => {
     const c = D.conti[+t.dataset.conto]; if (!c) return;
     if (t.dataset.f === 'n') c.n = t.value;
     else if (t.dataset.f === 'v') c.v = num(t.value);
+    else if (t.dataset.f === 'vers'){ const v = Math.max(0, num(t.value)); if (v) c.vers = v; else delete c.vers; }
     else if (t.dataset.f === 'r'){ if (String(t.value).trim() === '') delete c.r; else c.r = clamp(num(t.value), -50, 50); }
     else if (t.dataset.f === 'pacImp'){ const v = Math.max(0, num(t.value)); if (v) c.pacImp = v; else delete c.pacImp; if (v && !c.pacFreq) c.pacFreq = 'm'; if (D.snapInv.length) registraPac(); salva(); syncPac(); paint(); return; }
     else return;

@@ -827,3 +827,7 @@ html[data-tema="dollaro"] .conto-nuovo .conto .nome{border-radius:2px}
 /* "gira il telefono": solo su telefono, in verticale */
 .giro{display:none;font-size:12px;color:var(--dim)}
 @media (hover:none) and (pointer:coarse) and (orientation:portrait) and (max-width:600px){ .giro{display:inline} }
+
+.prevbtn .ln:not(.dash){border-top-style:solid;border-top-color:var(--tot)}
+.itab tr.prevr td{color:var(--dim)}
+.itab tr.prevr .ln{display:inline-block;width:12px;border-top:2px dashed var(--dim);margin-right:6px;vertical-align:middle}

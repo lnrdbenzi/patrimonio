@@ -14,7 +14,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=1.29.3">
+<link rel="stylesheet" href="style.css?v=1.30.0">
 <script>try{var c=JSON.parse(localStorage.getItem('patrimonio_app_v1'));if(c&&c.D&&c.D.tema)document.documentElement.dataset.tema=c.D.tema;var dz=localStorage.getItem('patrimonio_densita');if(dz)document.documentElement.dataset.densita=dz;}catch(e){}</script>
 </head>
 <body>
@@ -46,8 +46,11 @@
       <div class="legend">
         <span><i class="dot" style="background:var(--op)"></i>Operativo</span>
         <span><i class="dot" style="background:var(--ris)"></i>Con riserva</span>
-        <span><i class="dot" style="background:var(--tot)"></i>Totale</span>
-        <button class="prevbtn hidden" data-act="prevOn" aria-pressed="false"><i class="ln dash"></i>Previdenza</button>
+        <span><i class="dot" style="background:var(--tot)"></i><span id="legTot">Totale</span></span>
+      </div>
+      <div class="legend">
+        <button class="prevbtn on" data-act="invOn" aria-pressed="true"><i class="ln"></i>Con investimenti</button>
+        <button class="prevbtn hidden" data-act="prevOn" aria-pressed="false"><i class="ln dash"></i>Con previdenza</button>
       </div>
       <div class="legend sep">
         <span><i class="dot ring" style="background:var(--op)"></i>Serve la carta</span>
@@ -65,6 +68,7 @@
         <div class="seg" role="group" aria-label="Vista investimenti">
           <button data-act="invVista" data-v="conti">Per conto</button><button data-act="invVista" data-v="totale">Totale</button>
         </div>
+        <button class="prevbtn hidden" data-act="prevInvOn" aria-pressed="false" style="margin:0 0 8px"><i class="ln dash"></i>Con previdenza</button>
         <div class="nav">
           <button class="btn" data-act="scorri" data-n="-1" aria-label="Mese precedente">‹</button>
           <div class="lbl finestra"></div>
@@ -299,8 +303,8 @@
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <noscript><p style="padding:20px">Serve JavaScript.</p></noscript>
-<script src="config.js?v=1.29.3"></script>
-<script src="vendor/supabase.js?v=1.29.3"></script>
-<script src="app.js?v=1.29.3"></script>
+<script src="config.js?v=1.30.0"></script>
+<script src="vendor/supabase.js?v=1.30.0"></script>
+<script src="app.js?v=1.30.0"></script>
 </body>
 </html>
