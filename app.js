@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.26.1';
+const APP_VERSION = '1.27.0';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -82,7 +82,7 @@ const DEFAULT = {
   reb:false, rebDa:'', soglia:1000,
   rolling:true, nVista:12, start:'', end:'',
   autoRitmo:true, mediaMesi:3,
-  gStart:1, ccm:{}, snap:{}, chiusure:{},
+  gStart:1, ccm:{}, snap:{}, chiusure:{}, parziali:{},
   rics:[], movs:[],
   tema:'scuro', rendOn:false, rend:4, saveback:11, invVista:'conti'
 };
@@ -91,7 +91,7 @@ function normalizza(o){
   const src = (o && typeof o === 'object' && !Array.isArray(o)) ? clone(o) : {};
   const d = Object.assign(clone(DEFAULT), src);
   for (const k of ['conti','rics','movs']) if (!Array.isArray(d[k])) d[k] = [];
-  for (const k of ['snap','chiusure','ccm']) if (!d[k] || typeof d[k] !== 'object' || Array.isArray(d[k])) d[k] = {};
+  for (const k of ['snap','chiusure','ccm','parziali']) if (!d[k] || typeof d[k] !== 'object' || Array.isArray(d[k])) d[k] = {};
   d.conti = d.conti.filter(c => c && typeof c === 'object').map(c => {
     const x = {n:String(c.n ?? ''), v:num(c.v), t:TIPI[c.t] ? c.t : 'operativo'};
     if (c.r != null && c.r !== '' && isFinite(num(c.r))) x.r = clamp(num(c.r), -50, 50);
@@ -891,6 +891,7 @@ function paintStorico(){
       <div class="d"><span><b>spese ${eur(b.spese)}</b></span><span>ordinarie ${eur(b.ord)}</span>${b.fisse ? `<span>fisse ${eur(b.fisse)}</span>` : ''}${b.ut ? `<span>una tantum ${eur(b.ut)}</span>` : ''}</div>
       ${c.buoniRic != null || c.buoniUsati != null ? `<div class="d"><span><b>buoni pasto</b></span><span>ricevuti ${eur(c.buoniRic)}</span><span>usati ${eur(c.buoniUsati)}</span></div>` : ''}
       ${c.carta != null ? `<div class="d"><span><b>carta</b></span><span>speso ${eur(c.carta)}</span><span>stimato ${eur(num(c.cartaPian) + num(c.ccOutK))}</span></div>` : ''}
+      ${c.nParz ? `<div class="d"><span>${c.nParz} ${c.nParz === 1 ? 'aggiornamento' : 'aggiornamenti'} a metà mese, scarto ${num(c.scartoParz) > 0 ? '+' : '−'}${eur(Math.abs(num(c.scartoParz)))}</span></div>` : ''}
       <div class="d"><span class="${c.scarto > 0 ? 'neg' : 'pos'}">rispetto al previsto: ${c.scarto > 0 ? 'speso ' + eur(c.scarto) + ' in più' : 'avanzati ' + eur(-c.scarto)}</span></div>
       <div class="d tiro ${tiro.cl}"><span><b>tiro</b> ${esc(tiro.t)}</span></div>
       <textarea class="cnota" data-nota="${k}" rows="2" maxlength="2000" placeholder="Cosa è cambiato, cosa correggere…" aria-label="Note di ${esc(labMese(k))}">${esc(c.nota || '')}</textarea></div>`;
@@ -967,10 +968,10 @@ function ricalcolaChiusura(k){
   // spesa ordinaria vera = quello che manca dai saldi + quello che è finito sulla carta in più del previsto
   const c = D.chiusure[k];
   const corr = c.carta != null ? (num(c.carta) - num(c.ccOutK)) - num(c.cartaPian) : 0;
-  c.scarto = c.previsto - c.reale + corr;
-  c.ordinario = Math.max(0, num(c.ritmo) + c.scarto*(365/12)/Math.max(1, num(c.gg)));
+  c.scarto = c.previsto - c.reale + corr + num(c.scartoParz);
+  c.ordinario = Math.max(0, num(c.ritmo) + c.scarto*(365/12)/Math.max(1, num(c.gg) + num(c.ggParz)));
 }
-function salvaSnap(carta){
+function salvaSnap(carta, parz){
   uiOff = 0;
   const mese = meseCorr(), prev = shift(mese, -1), s = saldiOra();
   const sp = D.snap[prev];
@@ -985,6 +986,13 @@ function salvaSnap(carta){
     D.chiusure[prev] = {previsto, reale, scarto:0, ordinario:0, ritmo:num(sp.outMens != null ? sp.outMens : D.outMens), gg,
       cartaPian:num(D.ccm[prev]) + num(rk && rk.auto), ccOutK:num(rk && rk.ccOut)};
     if (carta != null) D.chiusure[prev].carta = carta;
+    // aggiornamenti a metà mese: i loro scarti entrano nella chiusura
+    const pz = (D.parziali && D.parziali[prev]) || [];
+    if (pz.length){
+      D.chiusure[prev].scartoParz = pz.reduce((t, p) => t + num(p.scarto), 0);
+      D.chiusure[prev].ggParz = pz.reduce((t, p) => t + Math.max(0, num(p.a) - num(p.da)), 0);
+      D.chiusure[prev].nParz = pz.length;
+    }
     ricalcolaChiusura(prev);
     const bm = bilancioMese(prev);
     Object.assign(D.chiusure[prev], {stip:bm.stip, extra:bm.extra, ut:bm.ut, fisse:bm.fisse});
@@ -1000,6 +1008,13 @@ function salvaSnap(carta){
     if (carta != null) D.chiusure[prev].carta = carta; else delete D.chiusure[prev].carta;
     ricalcolaChiusura(prev); ricalcolato = true;
   }
+  let msgParz = null;
+  if (parz){
+    const reale = s.op + s.ris, scarto = parz.previsto - reale;
+    D.parziali[mese] = D.parziali[mese] || [];
+    D.parziali[mese].push({da:parz.da, a:parz.a, previsto:parz.previsto, reale, scarto});
+    msgParz = 'Dal ' + parz.da + ' al ' + parz.a + ': ' + (scarto > 0 ? 'speso ' + eur(scarto) + ' € in più' : 'avanzati ' + eur(-scarto) + ' €') + ' rispetto al previsto';
+  }
   const vecchio = D.snap[mese] || {};
   D.snap[mese] = {g:num(D.gStart), ...s, outMens:num(D.outMens), prevFine:null};
   if (vecchio.stip != null) D.snap[mese].stip = vecchio.stip;
@@ -1008,6 +1023,7 @@ function salvaSnap(carta){
   D.snap[mese].prevFine = previsioneMese(mese);
   salva();
   renderAll();
+  if (!chiuso && msgParz){ toast(msgParz); return; }
   if (!chiuso){ toast(ricalcolato ? labMese(prev) + ' ricalcolato con la carta: spesa ordinaria ' + eur(D.chiusure[prev].ordinario) + ' €/mese' : T('tSaldi')); return; }
   const ord = D.chiusure[chiuso].ordinario;
   if (!D.autoRitmo){ toast(labMese(chiuso) + ' chiuso: spesa ordinaria ' + eur(ord) + ' €/mese'); return; }
@@ -1051,10 +1067,17 @@ function apriAggiornaSaldi(){
       ${righe || '<p class="vuoto">Nessun conto: aggiungine uno nella scheda Conti.</p>'}
       ${campoCarta}`,
     buttons: [{label:'Conferma saldi', cls:'primary', onClick: m => {
+      const gNuovo = clamp(Math.round(num(m.querySelector('#scG').value)), 0, 31);
+      let parz = null;
+      if (D.snap[mc] && mc === meseOggi() && gNuovo > num(D.gStart)){
+        uiOff = 0;
+        const r0 = calcola().righe.find(x => x.key === mc), p = r0 && r0.serie.find(x => x.g === gNuovo);
+        if (p) parz = {da:num(D.gStart), a:gNuovo, previsto:p.disp};
+      }
       m.querySelectorAll('[data-sc]').forEach(inp => { const c = D.conti[+inp.dataset.sc]; if (c) c.v = num(inp.value); });
       D.gStart = clamp(Math.round(num(m.querySelector('#scG').value)), 0, 31);
       const ic = m.querySelector('#scCarta');
-      salvaSnap(ic && String(ic.value).trim() !== '' ? Math.max(0, num(ic.value)) : null);
+      salvaSnap(ic && String(ic.value).trim() !== '' ? Math.max(0, num(ic.value)) : null, parz);
     }}]
   });
 }
