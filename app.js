@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.27.0';
+const APP_VERSION = '1.28.0';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -82,7 +82,7 @@ const DEFAULT = {
   reb:false, rebDa:'', soglia:1000,
   rolling:true, nVista:12, start:'', end:'',
   autoRitmo:true, mediaMesi:3,
-  gStart:1, ccm:{}, snap:{}, chiusure:{}, parziali:{},
+  gStart:1, ccm:{}, snap:{}, chiusure:{}, parziali:{}, snapInv:[], pacStoria:[],
   rics:[], movs:[],
   tema:'scuro', rendOn:false, rend:4, saveback:11, invVista:'conti'
 };
@@ -90,10 +90,12 @@ const DEFAULT = {
 function normalizza(o){
   const src = (o && typeof o === 'object' && !Array.isArray(o)) ? clone(o) : {};
   const d = Object.assign(clone(DEFAULT), src);
-  for (const k of ['conti','rics','movs']) if (!Array.isArray(d[k])) d[k] = [];
+  for (const k of ['conti','rics','movs','snapInv','pacStoria']) if (!Array.isArray(d[k])) d[k] = [];
+  d.snapInv = d.snapInv.filter(s => s && /^\d{4}-\d{2}-\d{2}$/.test(s.d) && s.conti && typeof s.conti === 'object');
+  d.pacStoria = d.pacStoria.filter(s => s && /^\d{4}-\d{2}-\d{2}$/.test(s.d) && s.q && typeof s.q === 'object');
   for (const k of ['snap','chiusure','ccm','parziali']) if (!d[k] || typeof d[k] !== 'object' || Array.isArray(d[k])) d[k] = {};
   d.conti = d.conti.filter(c => c && typeof c === 'object').map(c => {
-    const x = {n:String(c.n ?? ''), v:num(c.v), t:TIPI[c.t] ? c.t : 'operativo'};
+    const x = {n:String(c.n ?? ''), v:num(c.v), t:TIPI[c.t] ? c.t : 'operativo', id:(typeof c.id === 'string' && c.id) ? c.id : idConto()};
     if (c.r != null && c.r !== '' && isFinite(num(c.r))) x.r = clamp(num(c.r), -50, 50);
     if (typeof c.pac === 'boolean') x.pac = c.pac;
     if (num(c.pacImp) > 0) x.pacImp = Math.max(0, num(c.pacImp));
@@ -293,6 +295,99 @@ function sommaTipo(t){ return D.conti.filter(c => c.t === t).reduce((s,c) => s +
 function isPac(c){ return typeof c.pac === 'boolean' ? c.pac : /^\s*TR\b|trade\s*republic/i.test(c.n || ''); }
 const FREQ = {m:'mensile', w:'settimanale', '2m':'2 al mese'};
 const FREQ_BREVE = {m:'/mese', w:'/sett.', '2m':' ×2/mese'};
+function idConto(){ return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function isoData(dt){ return chiave(dt.getFullYear(), dt.getMonth() + 1) + '-' + String(dt.getDate()).padStart(2, '0'); }
+function isoOggi(){ return isoData(new Date()); }
+function labData(d){ const [y,m,g] = d.split('-').map(Number); return g + ' ' + MESI[m-1] + ' ' + String(y).slice(2); }
+function giorniTra(a, b){ return Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 864e5); }
+
+/* rendimento reale degli investiti: saldi per conto a ogni conferma, PAC "scolpito" nel tempo */
+function pacConfigOra(){
+  const inv = D.conti.filter(c => c.t === 'investito'), q = {};
+  if (pacPerConto()) inv.forEach(c => q[c.id] = pacMeseConto(c));
+  else {
+    const dest = inv.filter(isPac), verso = dest.length ? dest : inv;
+    const base = verso.reduce((t,c) => t + Math.max(0, num(c.v)), 0);
+    inv.forEach(c => q[c.id] = verso.includes(c) ? num(D.savMens) * (base > 0 ? Math.max(0, num(c.v)) / base : 1 / verso.length) : 0);
+  }
+  return {q, da:D.savDa || '', a:D.savA || '', sb:Math.max(0, num(D.saveback))};
+}
+function registraPac(){
+  const d = isoOggi(), cfg = pacConfigOra();
+  const ord = D.pacStoria.slice().sort((x,y) => x.d < y.d ? -1 : x.d > y.d ? 1 : 0), last = ord[ord.length - 1];
+  if (last && JSON.stringify([last.q, last.da, last.a, last.sb]) === JSON.stringify([cfg.q, cfg.da, cfg.a, cfg.sb])) return;
+  D.pacStoria = D.pacStoria.filter(s => s.d !== d);   // stesso giorno: vale l'ultima
+  D.pacStoria.push({d, ...cfg});
+}
+function registraSnapInv(k, g){
+  const d = k + '-' + String(clamp(num(g), 1, giorniMese(...k.split('-').map(Number)))).padStart(2, '0'), conti = {};
+  D.conti.filter(c => c.t === 'investito').forEach(c => conti[c.id] = num(c.v));
+  D.snapInv = D.snapInv.filter(s => s.d !== d);
+  D.snapInv.push({d, conti});
+  D.snapInv.sort((x,y) => x.d < y.d ? -1 : 1);
+  registraPac();
+}
+function versatoTra(id, dA, dB){
+  // PAC versato su un conto tra due date (escluso dA, incluso dB), con la configurazione in vigore giorno per giorno
+  const recs = D.pacStoria.slice().sort((x,y) => x.d < y.d ? -1 : 1);
+  let pac = 0, sb = 0;
+  if (!recs.length) return {pac, sb};
+  const t = new Date(dA + 'T12:00');
+  for (let n = 0; n < 4000; n++){
+    t.setDate(t.getDate() + 1);
+    const d = isoData(t); if (d > dB) break;
+    let r = recs[0]; for (const x of recs){ if (x.d <= d) r = x; else break; }
+    const k = d.slice(0, 7), on = (!r.da || k >= r.da) && (!r.a || k <= r.a);
+    if (on) pac += num(r.q[id]) / (365/12);
+    if (d.endsWith('-01') && r.sb){
+      const tot = Object.values(r.q).reduce((s,v) => s + num(v), 0), n2 = Object.keys(r.q).length || 1;
+      sb += r.sb * (tot > 0 ? num(r.q[id]) / tot : 1 / n2);
+    }
+  }
+  return {pac, sb};
+}
+function rendimento(A, B){
+  const ids = Object.keys(B.conti).filter(id => A.conti[id] != null);
+  const giorni = giorniTra(A.d, B.d);
+  const per = ids.map(id => {
+    const v0 = num(A.conti[id]), v1 = num(B.conti[id]), vt = versatoTra(id, A.d, B.d);
+    const guad = v1 - v0 - vt.pac, base = v0 + vt.pac / 2;
+    return {id, v0, v1, vers:vt.pac, sb:vt.sb, guad, pct:base > 0 ? guad / base : null};
+  });
+  const s = k => per.reduce((t,x) => t + x[k], 0);
+  const v0 = s('v0'), vers = s('vers'), guad = s('guad'), base = v0 + vers / 2;
+  return {giorni, per, tot:{v0, v1:s('v1'), vers, sb:s('sb'), guad, pct:base > 0 ? guad / base : null}};
+}
+function pctTxt2(p, giorni){
+  if (p == null) return '-';
+  const t = (p >= 0 ? '+' : '−') + Math.abs(p * 100).toFixed(1).replace('.', ',') + '%';
+  if (giorni < 90) return t;
+  const an = Math.pow(1 + p, 365 / giorni) - 1;
+  return t + ' <small>(' + (an >= 0 ? '+' : '−') + Math.abs(an * 100).toFixed(1).replace('.', ',') + '%/anno)</small>';
+}
+function paintPerf(){
+  const el = $('#invPerf'); if (!el) return;
+  const S = D.snapInv;
+  if (S.length < 2){
+    el.innerHTML = `<h3 class="perf-h">Come sono andati</h3><p class="note" style="margin:0">${S.length ? 'Primo dato: ' + esc(labData(S[0].d)) + '. ' : ''}Si riempie dal prossimo aggiornamento dei saldi: confronto i saldi veri degli investiti con il PAC versato nel frattempo.</p>`;
+    return;
+  }
+  const R0 = rendimento(S[0], S[S.length - 1]);
+  const nome = id => { const c = D.conti.find(x => x.id === id); return c ? (c.n || 'Senza nome') : 'Conto eliminato'; };
+  const sg = v => (v >= 0 ? '+' : '−') + eur(Math.abs(v));
+  const righe = R0.per.map(x => `<tr><th>${esc(nome(x.id))}</th><td>${eur(x.vers)}</td><td class="${x.guad < 0 ? 'neg' : 'pos'}">${sg(x.guad)}</td><td>${pctTxt2(x.pct, R0.giorni)}</td></tr>`).join('');
+  let h = `<h3 class="perf-h">Come sono andati <small>dal ${esc(labData(S[0].d))} al ${esc(labData(S[S.length-1].d))} · ${R0.giorni} giorni</small></h3>
+    <div class="ctab-w"><table class="ctab"><thead><tr><th></th><th>PAC versato</th><th>Guadagno</th><th>Rendimento</th></tr></thead><tbody>${righe}
+    <tr class="media"><th>Totale</th><td>${eur(R0.tot.vers)}</td><td class="${R0.tot.guad < 0 ? 'neg' : 'pos'}">${sg(R0.tot.guad)}</td><td>${pctTxt2(R0.tot.pct, R0.giorni)}</td></tr></tbody></table></div>`;
+  if (S.length > 2){
+    const per = [];
+    for (let i = S.length - 1; i > 0 && per.length < 12; i--){ const r = rendimento(S[i-1], S[i]); per.push(`<div class="ev"><span>${esc(labData(S[i-1].d))} → ${esc(labData(S[i].d))}</span><b class="${r.tot.guad < 0 ? 'neg' : 'pos'}">${sg(r.tot.guad)} € · ${pctTxt2(r.tot.pct, 0)}</b></div>`); }
+    h += `<div class="eventi">${per.join('')}</div>`;
+  }
+  h += `<p class="note">Guadagno = saldo finale − saldo iniziale − PAC versato. Il saveback conta come guadagno (circa ${eur(R0.tot.sb)} € nel periodo). Versamenti extra non registrati risultano come guadagno.${D.rendOn ? ' Stima impostata: ' + fmtIn(num(D.rend)) + '%/anno.' : ''}</p>`;
+  el.innerHTML = h;
+}
+
 function pacMeseConto(c){ const i = Math.max(0, num(c.pacImp)); return c.pacFreq === 'w' ? i*52/12 : c.pacFreq === '2m' ? i*2 : c.pacFreq === 'm' ? i : 0; }
 function pacPerConto(){ return D.conti.some(c => c.t === 'investito' && pacMeseConto(c) > 0); }
 function pacMensile(){ return pacPerConto() ? D.conti.filter(c => c.t === 'investito').reduce((a,c) => a + pacMeseConto(c), 0) : num(D.savMens); }
@@ -627,6 +722,7 @@ function paintInvest(R){
       <td>${eur(R.inv0[i])}</td><td>${eur(fin.invDet[i])}</td><td>${D.rendOn ? fmtIn(tassoConto(c)) + '%' : '-'}</td></tr>`).join('');
   $('#invTab').innerHTML = `<table class="itab"><tr><th>Conto</th><th>Oggi</th><th>${esc(fin.lab)}</th><th>Rend.</th></tr>${righe}
     <tr class="tot"><td>Totale</td><td>${eur(oggi)}</td><td>${eur(fin.inv)}</td><td></td></tr></table>`;
+  paintPerf();
   $('#invNota').textContent = `Versi ${eur(vers)} € in ${R.righe.length} mesi: PAC ${eur(pacMensile())} €/mese più Saveback ${eur(D.saveback)} € il 1° del mese, divisi tra i conti ${pacPerConto() ? 'in proporzione al loro PAC' : 'con PAC in proporzione al valore'}. `
     + (D.rendOn ? 'Il rendimento è una stima, non una promessa.' : 'Rendimento spento: la crescita è solo quello che versi. Lo accendi in Altro → Scenario.');
 }
@@ -1020,6 +1116,7 @@ function salvaSnap(carta, parz){
   if (vecchio.stip != null) D.snap[mese].stip = vecchio.stip;
   if (vecchio.buoniRic != null) D.snap[mese].buoniRic = vecchio.buoniRic;
   if (carta != null) D.snap[mese].carta = carta;
+  registraSnapInv(mese, D.gStart);
   D.snap[mese].prevFine = previsioneMese(mese);
   salva();
   renderAll();
@@ -1677,7 +1774,7 @@ document.addEventListener('click', e => {
     case 'stipOk': salvaStip(); break;
     case 'stipRinvia': rinviaStip(); break;
     case 'addConto': {
-      D.conti.push({n:'', v:0, t:'operativo'}); salva(); renderConti(); paint();
+      D.conti.push({n:'', v:0, t:'operativo', id:idConto()}); salva(); renderConti(); paint();
       const ins = $$('#conti [data-f="n"]'); const last = ins.find(x => +x.dataset.conto === D.conti.length-1); if (last) last.focus();
       break;
     }
@@ -1786,7 +1883,9 @@ document.addEventListener('input', e => {
     if (k === 'nVista') v = clamp(Math.round(v) || 12, 2, 48);
     if (k === 'mediaMesi') v = clamp(Math.round(v) || 3, 1, 12);
     if (k === 'rend') v = clamp(v, -50, 50);
-    D[k] = v; salva(); paint();
+    D[k] = v;
+    if ((k === 'savMens' || k === 'saveback') && D.snapInv.length) registraPac();
+    salva(); paint();
     if (k === 'nVista') renderFiltro();
     return;
   }
@@ -1795,7 +1894,7 @@ document.addEventListener('input', e => {
     if (t.dataset.f === 'n') c.n = t.value;
     else if (t.dataset.f === 'v') c.v = num(t.value);
     else if (t.dataset.f === 'r'){ if (String(t.value).trim() === '') delete c.r; else c.r = clamp(num(t.value), -50, 50); }
-    else if (t.dataset.f === 'pacImp'){ const v = Math.max(0, num(t.value)); if (v) c.pacImp = v; else delete c.pacImp; if (v && !c.pacFreq) c.pacFreq = 'm'; salva(); syncPac(); paint(); return; }
+    else if (t.dataset.f === 'pacImp'){ const v = Math.max(0, num(t.value)); if (v) c.pacImp = v; else delete c.pacImp; if (v && !c.pacFreq) c.pacFreq = 'm'; if (D.snapInv.length) registraPac(); salva(); syncPac(); paint(); return; }
     else return;
     salva(); paint(); return;
   }
@@ -1834,6 +1933,7 @@ document.addEventListener('change', e => {
   if (t.dataset.km){
     const k = t.dataset.km;
     D[k] = t.value;
+    if ((k === 'savDa' || k === 'savA') && D.snapInv.length) registraPac();
     if (k === 'start' && D.end && D.end < D.start) D.end = shift(D.start, 11);
     if (k === 'end' && D.start && D.end < D.start) D.start = D.end;
     if (k === 'start' && !D.end) D.end = shift(D.start, 11);
@@ -1845,6 +1945,7 @@ document.addEventListener('change', e => {
   if (t.dataset.conto !== undefined && t.dataset.f === 'pacFreq'){
     const c = D.conti[+t.dataset.conto]; if (!c) return;
     if (t.value) c.pacFreq = t.value; else { delete c.pacFreq; delete c.pacImp; }
+    if (D.snapInv.length) registraPac();
     salva(); renderConti(); renderScenario(); paint(); return;
   }
   if (t.dataset.conto !== undefined && t.dataset.f === 't'){
