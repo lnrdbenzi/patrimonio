@@ -636,3 +636,14 @@ html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .modal{background:rgba(5
 @media (min-width:1500px){
   #conti{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
+
+/* icone del verdetto */
+html #verdetto .vr{display:flex;gap:9px;align-items:flex-start}
+html #verdetto .vi{width:18px;height:18px;flex:none;margin-top:1px;stroke-width:var(--ico-sw,2)}
+html #verdetto .vr.ok{color:var(--tot)} html #verdetto .vr.carta{color:var(--op)}
+html #verdetto .vr.a1{color:var(--ris)} html #verdetto .vr.a2{color:var(--inv)} html #verdetto .vr.bust{color:var(--bad)}
+html[data-tema="claudio"]{--ico-sw:1.6}
+html[data-tema="razionale"]{--ico-sw:1.4}
+html:is([data-tema="zohran"],[data-tema="zohran-chiaro"]){--ico-sw:2.6}
+html:is([data-tema="donald"],[data-tema="donald-chiaro"]){--ico-sw:2.2}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]){--ico-sw:1.8}

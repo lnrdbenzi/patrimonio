@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.23.0';
+const APP_VERSION = '1.24.0';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -689,31 +689,40 @@ function elencoMesi(righe, campo){
   if (righe.length > 2) t += ` (poi anche ${righe.slice(2).map(r => esc(r.lab)).join(', ')})`;
   return t;
 }
+// icone del verdetto: a linee, prendono colore e spessore dal tema
+const ICO_V = {
+  ok:    '<path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
+  carta: '<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h4"/>',
+  a1:    '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>',
+  a2:    '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>',
+  bust:  '<path d="M8.5 3h7L21 8.5v7L15.5 21h-7L3 15.5v-7z"/><path d="M12 8v5M12 16h.01"/>'
+};
+function icoV(k){ return `<svg class="vi" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">${ICO_V[k]}</svg>`; }
 function paintVerdetto(R){
   const v = $('#verdetto');
   const toccata = R.righe.filter(r => r.intacca > 0);
   const dainv = R.righe.filter(r => r.daInv > 0);
   const bust = R.righe.filter(r => r.op < 0);
   const carta = R.righe.filter(r => r.auto > 0);
-  const riga = (cl, txt) => `<div class="vr ${cl}">${txt}</div>`;
+  const riga = (cl, txt) => `<div class="vr ${cl}">${icoV(cl)}<span>${txt}</span></div>`;
   let h = '', stato = 'ok';
   if (bust.length){
     stato = 'bust';
-    h += riga('warn', `🔴 <b>${esc(T('vBust'))}</b> a ${bust.slice(0, 2).map(r => esc(r.lab) + ': ' + eur(r.op) + ' €').join(' · ')}${bust.length > 2 ? ` (poi anche ${bust.slice(2).map(r => esc(r.lab)).join(', ')})` : ''}.`);
+    h += riga('bust', `<b>${esc(T('vBust'))}</b> a ${bust.slice(0, 2).map(r => esc(r.lab) + ': ' + eur(r.op) + ' €').join(' · ')}${bust.length > 2 ? ` (poi anche ${bust.slice(2).map(r => esc(r.lab)).join(', ')})` : ''}.`);
   }
   if (dainv.length){
     if (stato === 'ok') stato = 'a2';
-    h += riga('warn', `🟠 <b>${esc(T('vA2'))}</b> · finita la riserva, intacchi gli investimenti: ${elencoMesi(dainv, 'daInv')}.`);
+    h += riga('a2', `<b>${esc(T('vA2'))}</b> · finita la riserva, intacchi gli investimenti: ${elencoMesi(dainv, 'daInv')}.`);
   }
   if (toccata.length){
     if (stato === 'ok') stato = 'a1';
-    h += riga('warn', `🟡 <b>${esc(T('vA1'))}</b> · intacchi la riserva: ${elencoMesi(toccata, 'intacca')}.`);
+    h += riga('a1', `<b>${esc(T('vA1'))}</b> · intacchi la riserva: ${elencoMesi(toccata, 'intacca')}.`);
   } else {
-    h += riga('ok', `✅ ${esc(T('vOk'))}: ${eur(sommaTipo('riserva'))} €.`);
+    h += riga('ok', `${esc(T('vOk'))}: ${eur(sommaTipo('riserva'))} €.`);
   }
   if (carta.length){
     if (stato === 'ok') stato = 'carta';
-    h += riga('carta', `💳 ${esc(T('vCarta'))} ${elencoMesi(carta, 'auto')}.`);
+    h += riga('carta', `${esc(T('vCarta'))} ${elencoMesi(carta, 'auto')}.`);
   }
   v.className = 'card box verd v-' + stato;
   v.innerHTML = h;
