@@ -615,7 +615,7 @@ html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .modal{background:rgba(5
   #tab-andamento > .c-inv{grid-row:5}
   #tab-andamento .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
   /* mesi: schede affiancate */
-  #tab-mesi > .seg{max-width:460px}
+  #tab-mesi > .seg{max-width:none}
   #mesi{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:22px 28px;align-items:start}
   #mesi > .mese, html[data-tema] #mesi > .mese{margin:0!important}
   #storico{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 36px;align-items:start}
@@ -623,7 +623,7 @@ html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .modal{background:rgba(5
   /* movimenti: ogni mese e fisse a sinistra, una tantum a destra */
   #tab-movimenti.on{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:18px 32px;align-items:start}
   #tab-movimenti > *{margin:0!important}
-  #tab-movimenti > [data-act="addOggi"]{grid-column:1 / -1;max-width:460px}
+  #tab-movimenti > [data-act="addOggi"]{grid-column:1 / -1;max-width:none}
   #tab-movimenti > .c-ogni{grid-column:1;grid-row:2}
   #tab-movimenti > .c-ric{grid-column:1;grid-row:3}
   #tab-movimenti > .c-mov{grid-column:2;grid-row:2 / span 2}
