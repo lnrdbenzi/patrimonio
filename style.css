@@ -514,3 +514,82 @@ html .tgrp .trate input, html[data-tema] .tgrp .trate input{width:64px;min-heigh
 .ctab td.pos{color:var(--tot)} .ctab td.neg{color:var(--bad)}
 .sto .tiro{color:var(--txt)} .sto .tiro.acc span{color:var(--op)}
 html .cnota, html[data-tema] .cnota{width:100%;margin-top:8px;font-size:13px;min-height:44px;resize:vertical;font-family:var(--font)}
+
+/* ======================= VETRO e VETRO CHIARO (compatti) ======================= */
+html[data-tema="vetro"]{color-scheme:dark;
+  --bg:#0b1020; --card:rgba(255,255,255,.07); --card2:rgba(255,255,255,.09); --line:rgba(255,255,255,.12); --line2:rgba(255,255,255,.22);
+  --txt:#f4f6fb; --dim:rgba(235,240,255,.62);
+  --op:#7aa2ff; --ris:#ffc46b; --tot:#5ff0b5; --bad:#ff6b81; --inv:#ff9f6b; --buoni:#c3a6ff;
+  --hdr:rgba(14,18,36,.4); --tabbg:rgba(30,36,66,.45); --toastbg:rgba(30,36,64,.9); --toasttxt:#fff;
+  --ontop:#0b1020; --op-soft:rgba(122,162,255,.16); --grid:rgba(255,255,255,.08);
+  --glass:rgba(255,255,255,.07); --glass-b:rgba(255,255,255,.15); --glass-hi:rgba(255,255,255,.2); --glass-sh:0 8px 28px rgba(0,0,0,.32);
+  --solid:rgba(22,28,54,.9); --tabh:56px;
+  --blob:radial-gradient(36% 26% at 14% 14%,rgba(122,92,255,.5),transparent 70%),radial-gradient(32% 24% at 88% 30%,rgba(0,200,255,.32),transparent 70%),
+         radial-gradient(40% 30% at 62% 86%,rgba(255,90,170,.28),transparent 70%),radial-gradient(30% 22% at 8% 78%,rgba(60,240,180,.2),transparent 70%);
+}
+html[data-tema="vetro-chiaro"]{color-scheme:light;
+  --bg:#eef0fb; --card:rgba(255,255,255,.5); --card2:rgba(255,255,255,.62); --line:rgba(30,40,90,.1); --line2:rgba(30,40,90,.18);
+  --txt:#141a33; --dim:rgba(20,26,51,.6);
+  --op:#3d63f0; --ris:#d98400; --tot:#0e9d66; --bad:#e23655; --inv:#e8682e; --buoni:#7b5cf0;
+  --hdr:rgba(255,255,255,.4); --tabbg:rgba(255,255,255,.6); --toastbg:rgba(20,26,51,.88); --toasttxt:#fff;
+  --ontop:#fff; --op-soft:rgba(61,99,240,.12); --grid:rgba(30,40,90,.08);
+  --glass:rgba(255,255,255,.5); --glass-b:rgba(255,255,255,.8); --glass-hi:rgba(255,255,255,.95); --glass-sh:0 8px 26px rgba(60,70,140,.13);
+  --solid:rgba(250,251,255,.93); --tabh:56px;
+  --blob:radial-gradient(36% 26% at 14% 14%,rgba(160,140,255,.5),transparent 70%),radial-gradient(32% 24% at 88% 28%,rgba(120,210,255,.5),transparent 70%),
+         radial-gradient(40% 30% at 62% 88%,rgba(255,170,200,.5),transparent 70%),radial-gradient(30% 22% at 8% 80%,rgba(255,215,150,.45),transparent 70%);
+}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]){background:var(--bg)}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) body{background:transparent}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:var(--blob)}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) main{padding-bottom:calc(var(--tabh) + var(--safe-b) + 34px)}
+/* pannelli */
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) :is(.card,.card.box,.banner,.kpis,.mese,.tgrp){
+  background:var(--glass)!important;border:1px solid var(--glass-b)!important;border-radius:18px!important;
+  -webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);
+  box-shadow:var(--glass-sh), inset 0 1px 0 var(--glass-hi)!important;padding:10px 12px!important;margin:0 0 10px!important}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .kpis{gap:8px 12px}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .kpi{background:transparent!important;border:0!important;box-shadow:none!important;padding:2px 0!important;margin:0!important}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .kpi .l{font-size:10.5px}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .kpi .v{font-size:19px;margin-top:0}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .banner p{margin:4px 0 8px;font-size:13.5px}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) h2{font-size:12.5px}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .card-h{margin-bottom:4px}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) #verdetto .vr{font-size:13.5px;line-height:1.4}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) #verdetto.verd{box-shadow:var(--glass-sh), inset 3px 0 0 var(--tot), inset 0 1px 0 var(--glass-hi)!important}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) #verdetto.v-carta{box-shadow:var(--glass-sh), inset 3px 0 0 var(--op), inset 0 1px 0 var(--glass-hi)!important}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) #verdetto.v-a1{box-shadow:var(--glass-sh), inset 3px 0 0 var(--ris), inset 0 1px 0 var(--glass-hi)!important}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) #verdetto.v-a2{box-shadow:var(--glass-sh), inset 3px 0 0 var(--inv), inset 0 1px 0 var(--glass-hi)!important}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) #verdetto.v-bust{box-shadow:var(--glass-sh), inset 3px 0 0 var(--bad), inset 0 1px 0 var(--glass-hi)!important}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .mese:is(.l1,.l2,.l3,.l4){padding-left:14px!important}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .mese.l1{box-shadow:var(--glass-sh), inset 3px 0 0 var(--op), inset 0 1px 0 var(--glass-hi)!important}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .mese.l2{box-shadow:var(--glass-sh), inset 3px 0 0 var(--ris), inset 0 1px 0 var(--glass-hi)!important}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .mese.l3{box-shadow:var(--glass-sh), inset 3px 0 0 var(--inv), inset 0 1px 0 var(--glass-hi)!important}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .mese.l4{box-shadow:var(--glass-sh), inset 3px 0 0 var(--bad), inset 0 1px 0 var(--glass-hi)!important}
+/* conti: un pannello per tipo, senza pannello attorno */
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .card:has(#conti){background:transparent!important;border:0!important;box-shadow:none!important;-webkit-backdrop-filter:none;backdrop-filter:none;padding:2px 0!important}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .tgrp{box-shadow:var(--glass-sh), inset 3px 0 0 var(--tc), inset 0 1px 0 var(--glass-hi)!important;padding-left:14px!important}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .tgrp .conto{padding:9px 0}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .tgrp .conto .nome{font-size:15px;padding:4px 0}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .tdesc{margin:0 0 2px;font-size:12px}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .tsel{white-space:nowrap}
+/* testata e barra */
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .top{background:var(--hdr);border-bottom:1px solid var(--glass-b);padding-top:calc(8px + var(--safe-t));padding-bottom:8px;
+  -webkit-backdrop-filter:blur(22px) saturate(170%);backdrop-filter:blur(22px) saturate(170%)}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .top h1{font-weight:700;letter-spacing:-.02em;font-size:19px}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .sync{background:var(--glass);border-color:var(--glass-b);min-height:30px;padding:4px 10px}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .tabbar{left:10px;right:10px;bottom:calc(8px + var(--safe-b));border-radius:20px;background:var(--tabbg);padding:0 4px;
+  border:1px solid var(--glass-b);-webkit-backdrop-filter:blur(24px) saturate(170%);backdrop-filter:blur(24px) saturate(170%);box-shadow:var(--glass-sh), inset 0 1px 0 var(--glass-hi)}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .tabbar button{font-size:10px;gap:2px;z-index:0}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .tabbar svg{width:21px;height:21px}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .tabbar button.on::before{content:"";position:absolute;inset:5px 4px;border-radius:15px;background:var(--op-soft);z-index:-1}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .badge{box-shadow:none}
+/* comandi */
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) :is(.btn,input,select,textarea){background-color:var(--card2);border:1px solid var(--glass-b);border-radius:12px}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .btn.primary{background:linear-gradient(135deg,var(--op),color-mix(in srgb,var(--op) 60%,#c06bff));color:#fff;border-color:transparent;
+  box-shadow:0 5px 18px color-mix(in srgb,var(--op) 40%,transparent)}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .seg{border-color:var(--glass-b);border-radius:14px;background:var(--glass);margin-bottom:10px;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .seg button{background:transparent;min-height:36px;padding:6px 10px}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .seg button.on{background:var(--op);color:var(--ontop)}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .nav > .btn{background:var(--card2);border-color:var(--glass-b)}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) :is(.tip,.sheet){background:var(--solid);border-color:var(--glass-b);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .modal{background:rgba(5,8,20,.45)}

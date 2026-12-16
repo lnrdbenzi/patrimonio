@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.21.0';
+const APP_VERSION = '1.22.0';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -138,7 +138,9 @@ const TEMI = {
   zohran:    {nome:'Zohran',    ico:['#1b37c9','#ffc21a','#ffffff','#e2231a']},
   'zohran-chiaro': {nome:'Zohran chiaro', ico:['#fff8e8','#1b37c9','#e8870c','#e2231a'], lex:'zohran'},
   donald:    {nome:'Donald',    ico:['#0b0b0c','#d4af37','#f6f1e3','#f0d27c']},
-  'donald-chiaro': {nome:'Donald chiaro', ico:['#f6f1e6','#a37b12','#1a1714','#c99a2e'], lex:'donald'}
+  'donald-chiaro': {nome:'Donald chiaro', ico:['#f6f1e6','#a37b12','#1a1714','#c99a2e'], lex:'donald'},
+  vetro:     {nome:'Vetro',     ico:['#0b1020','#7aa2ff','#5ff0b5','#c3a6ff']},
+  'vetro-chiaro': {nome:'Vetro chiaro', ico:['#eef0fb','#3d63f0','#0e9d66','#7b5cf0']}
 };
 const LESSICO = {
   base: {
