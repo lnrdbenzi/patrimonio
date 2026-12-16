@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.25.0';
+const APP_VERSION = '1.26.0';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -243,6 +243,12 @@ let D = clone(DEFAULT);
 let uiOff = 0, meseSel = null, filtro = null, tabAttiva = 'andamento', zoomTipo = null, invAperto = false, movNuovo = null;
 const UI_KEY = 'patrimonio_ui';
 let pieghe = {ogni:false, ric:false, mov:false, cons:false};
+let densita = 'largo';
+try { densita = localStorage.getItem('patrimonio_densita') === 'compatto' ? 'compatto' : 'largo'; } catch(e){}
+function applicaDensita(){
+  document.documentElement.dataset.densita = densita;
+  $$('[data-act="densita"]').forEach(b => b.classList.toggle('on', b.dataset.v === densita));
+}
 try { const u = JSON.parse(localStorage.getItem(UI_KEY) || '{}'); for (const k in pieghe) if (typeof u[k] === 'boolean') pieghe[k] = u[k]; } catch(e){}
 function apriPiega(k, on){
   pieghe[k] = on;
@@ -670,7 +676,8 @@ document.addEventListener('pointerdown', e => { $$('.cw').forEach(cw => { if (!c
 function dimGrafico(el){
   const w = Math.round(el.clientWidth || el.parentElement.clientWidth || 340);
   const W = Math.max(260, w);
-  return {W, H:Math.round(clamp(W*0.6, 200, 340)), fs:W < 420 ? 10.5 : 11.5};
+  const k = document.documentElement.dataset.densita === 'compatto' ? [0.5, 170, 290] : [0.6, 200, 340];
+  return {W, H:Math.round(clamp(W*k[0], k[1], k[2])), fs:W < 420 ? 10.5 : 11.5};
 }
 
 /* =========================================================
@@ -1228,6 +1235,7 @@ function renderAccount(){
 
 function renderAll(){
   applicaTema();
+  applicaDensita();
   renderTemi();
   renderScenario();
   renderConti();
@@ -1732,6 +1740,10 @@ document.addEventListener('click', e => {
       paint();
       break;
     }
+    case 'densita':
+      densita = b.dataset.v === 'compatto' ? 'compatto' : 'largo';
+      try { localStorage.setItem('patrimonio_densita', densita); } catch(e){}
+      applicaDensita(); paint(); break;
     case 'tema': {
       D.tema = TEMI[b.dataset.v] ? b.dataset.v : 'scuro';
       salva(); renderAll();

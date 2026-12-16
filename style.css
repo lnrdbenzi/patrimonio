@@ -728,3 +728,65 @@ html[data-tema="euro"] .tag{font-family:"Archivo",sans-serif;font-stretch:108%;f
   html[data-tema="euro"] .tabbar::before{left:auto;right:0;top:0;bottom:0;width:4px;height:auto;background:var(--holo)}
   html[data-tema="dollaro"] .tabbar{border-right:3px double var(--verde)!important}
 }
+
+/* ======================= SPAZIATURA COMPATTA (testo invariato) ======================= */
+html[data-densita="compatto"]{--tabh:50px}
+html[data-densita="compatto"] main{padding:8px 10px calc(var(--tabh) + var(--safe-b) + 20px)}
+html[data-densita="compatto"] .top, html[data-densita="compatto"][data-tema] .top{padding-top:calc(6px + var(--safe-t));padding-bottom:6px}
+html[data-densita="compatto"] .sync{min-height:28px;padding:3px 10px}
+html[data-densita="compatto"] :is(input,select), html[data-densita="compatto"][data-tema] :is(input,select){min-height:36px;padding-top:6px;padding-bottom:6px}
+html[data-densita="compatto"] .btn, html[data-densita="compatto"][data-tema] .btn{min-height:36px;padding:6px 12px}
+html[data-densita="compatto"] .btn.sm, html[data-densita="compatto"][data-tema] .btn.sm{min-height:30px;padding:3px 10px}
+html[data-densita="compatto"] .add{min-height:36px;padding:6px;margin-top:6px}
+html[data-densita="compatto"] .seg button, html[data-densita="compatto"][data-tema] .seg button{min-height:32px;padding:5px 8px}
+html[data-densita="compatto"] .seg, html[data-densita="compatto"][data-tema] .seg{margin:2px 0 8px}
+html[data-densita="compatto"] .card-h{margin-bottom:6px}
+html[data-densita="compatto"] h2, html[data-densita="compatto"][data-tema] h2{margin-bottom:6px}
+html[data-densita="compatto"] .nav{margin-bottom:4px} html[data-densita="compatto"] .nav > .btn{min-height:32px}
+html[data-densita="compatto"] .legend{margin-top:6px} html[data-densita="compatto"] .hint{display:none}
+html[data-densita="compatto"] .eventi{margin-top:8px} html[data-densita="compatto"] .ev{padding:5px 2px}
+html[data-densita="compatto"] .item{padding:8px 0} html[data-densita="compatto"] .item:first-child{padding-top:2px}
+html[data-densita="compatto"] .item .r2, html[data-densita="compatto"] .item .r3{margin-top:5px;gap:6px}
+html[data-densita="compatto"] .mcc, html[data-densita="compatto"][data-tema] .mcc{margin-top:6px;padding-top:6px} html[data-densita="compatto"] .mcc input{min-height:32px}
+html[data-densita="compatto"] .sw{padding:9px 0 5px;margin-top:8px}
+html[data-densita="compatto"] :is(.g2,.g3){gap:6px}
+html[data-densita="compatto"] .totale{margin-top:10px;padding-top:8px}
+html[data-densita="compatto"] .banner, html[data-densita="compatto"][data-tema] .banner{padding:10px 12px!important;margin-bottom:8px!important}
+html[data-densita="compatto"] .banner p{margin-bottom:8px}
+html[data-densita="compatto"] .kpis, html[data-densita="compatto"][data-tema] .kpis{gap:4px 10px;margin-bottom:10px!important}
+html[data-densita="compatto"] .kpi, html[data-densita="compatto"][data-tema] .kpi{padding:4px 6px}
+html[data-densita="compatto"] .card:not(.box), html[data-densita="compatto"][data-tema] .card:not(.box){margin:0 0 16px}
+html[data-densita="compatto"] .card, html[data-densita="compatto"][data-tema] .card.box{padding-top:8px;padding-bottom:8px}
+html[data-densita="compatto"] .mese, html[data-densita="compatto"][data-tema] .mese{padding:8px 10px;margin:0 0 12px}
+html[data-densita="compatto"] #verdetto.verd, html[data-densita="compatto"][data-tema] #verdetto.verd{padding:8px 12px!important;margin-bottom:14px!important}
+html[data-densita="compatto"] #verdetto .vr+.vr{margin-top:3px}
+html[data-densita="compatto"] .tgrp, html[data-densita="compatto"][data-tema] .tgrp{margin:10px 0 16px}
+html[data-densita="compatto"] .tgrp .conto{padding:8px 0;gap:4px 10px}
+html[data-densita="compatto"] .tdesc{margin-bottom:2px}
+html[data-densita="compatto"] .tabbar button, html[data-densita="compatto"][data-tema] .tabbar button{min-height:var(--tabh);padding:3px 2px;gap:2px}
+html[data-densita="compatto"] .tabbar svg{width:21px;height:21px}
+html[data-densita="compatto"] .fold{min-height:30px}
+html[data-densita="compatto"] .sto{padding:7px 0}
+html[data-densita="compatto"] .ctab :is(th,td){padding:5px 3px}
+html[data-densita="compatto"] .chip{min-height:36px}
+html[data-densita="compatto"] .tema{min-height:46px}
+html[data-densita="compatto"] .cnota{min-height:36px}
+/* temi con pannelli (vetro, dollaro, euro): stessi pannelli, meno aria */
+html[data-densita="compatto"]:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) :is(.card,.card.box,.banner,.kpis,.mese,.tgrp){padding:8px 10px!important;margin:0 0 8px!important}
+html[data-densita="compatto"]:is([data-tema="dollaro"],[data-tema="euro"]) :is(.kpis,#verdetto.verd,.banner){padding:10px 12px 8px!important}
+html[data-densita="compatto"][data-tema="euro"] :is(.kpis,#verdetto.verd,.banner){padding-left:18px!important}
+html[data-densita="compatto"]:is([data-tema="zohran"],[data-tema="zohran-chiaro"]) .tabbar button{min-height:46px}
+@media (min-width:1024px){
+  html[data-densita="compatto"] main{padding:14px 24px 32px}
+  html[data-densita="compatto"] .tabbar button, html[data-densita="compatto"][data-tema] .tabbar button{min-height:54px}
+  html[data-densita="compatto"] #tab-andamento.on{gap:14px 24px}
+  html[data-densita="compatto"] #mesi{gap:14px 20px}
+  html[data-densita="compatto"] #tab-movimenti.on{gap:12px 24px}
+}
+html[data-densita="compatto"] .mh{margin-bottom:3px}
+html[data-densita="compatto"] .mf{margin-top:4px}
+html[data-densita="compatto"] .mvoci{margin-top:3px;line-height:1.4}
+html[data-densita="compatto"] .mcc, html[data-densita="compatto"][data-tema] .mcc{margin-top:5px;padding-top:4px}
+html[data-densita="compatto"] .mcc input{min-height:30px;padding-top:3px;padding-bottom:3px}
+html[data-densita="compatto"] .mese, html[data-densita="compatto"][data-tema] .mese, html[data-densita="compatto"][data-tema] .mese:is(.l1,.l2,.l3,.l4){margin:0 0 12px!important;padding-top:6px;padding-bottom:6px}
+html[data-densita="compatto"] .legend.chips{margin:4px 0 8px}
