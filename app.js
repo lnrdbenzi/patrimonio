@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.32.0';
+const APP_VERSION = '1.33.0';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -249,7 +249,13 @@ let uiOff = 0, meseSel = null, filtro = null, tabAttiva = 'andamento', zoomTipo 
 const UI_KEY = 'patrimonio_ui';
 let pieghe = {ogni:false, ric:false, mov:false, cons:false, prev:false, senzaInv:false, prevInv:false};
 let densita = 'largo';
-try { densita = localStorage.getItem('patrimonio_densita') === 'compatto' ? 'compatto' : 'largo'; } catch(e){}
+try {
+  // il vecchio "compatto" è diventato "medio"
+  let dz = localStorage.getItem('patrimonio_densita');
+  if (dz === 'compatto' && localStorage.getItem('patrimonio_densita_v') !== '2'){ dz = 'medio'; localStorage.setItem('patrimonio_densita', dz); }
+  localStorage.setItem('patrimonio_densita_v', '2');
+  densita = ['medio','compatto'].includes(dz) ? dz : 'largo';
+} catch(e){}
 let testo = 'normale';
 try { const t = localStorage.getItem('patrimonio_testo'); if (t === 'piccolo' || t === 'grande') testo = t; } catch(e){}
 function fzTesto(){ return testo === 'piccolo' ? 0.9 : testo === 'grande' ? 1.13 : 1; }
@@ -817,7 +823,7 @@ document.addEventListener('pointerdown', e => { $$('.cw').forEach(cw => { if (!c
 function dimGrafico(el){
   const w = Math.round(el.clientWidth || el.parentElement.clientWidth || 340);
   const W = Math.max(260, w);
-  const k = document.documentElement.dataset.densita === 'compatto' ? [0.5, 170, 290] : [0.6, 200, 340];
+  const dz = document.documentElement.dataset.densita, k = dz === 'compatto' ? [0.44, 160, 270] : dz === 'medio' ? [0.5, 170, 290] : [0.6, 200, 340];
   return {W, H:Math.round(clamp(W*k[0], k[1], k[2])), fs:(W < 420 ? 10.5 : 11.5) * fzTesto()};
 }
 
@@ -1936,7 +1942,7 @@ document.addEventListener('click', e => {
       try { localStorage.setItem('patrimonio_testo', testo); } catch(e){}
       applicaDensita(); paint(); break;
     case 'densita':
-      densita = b.dataset.v === 'compatto' ? 'compatto' : 'largo';
+      densita = ['medio','compatto'].includes(b.dataset.v) ? b.dataset.v : 'largo';
       try { localStorage.setItem('patrimonio_densita', densita); } catch(e){}
       applicaDensita(); paint(); break;
     case 'tema': {
