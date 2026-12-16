@@ -372,7 +372,7 @@ html[data-tema="zohran"] .tabbar button.on{background:var(--giallo);color:var(--
 
 /* ---------- Donald: oro ---------- */
 html:is([data-tema="donald"],[data-tema="donald-chiaro"]){
-  --font:"Times New Roman","Tinos",Times,serif;
+  --font:"Libre Caslon Text",Georgia,serif;
   --font-h:"Bodoni Moda",Didot,"Bodoni 72",Georgia,serif;--font-t:"Bodoni Moda",Didot,"Bodoni 72",Georgia,serif;--font-num:"Bodoni Moda",Didot,"Bodoni 72",Georgia,serif}
 html[data-tema="donald"]{color-scheme:dark;
   --bg:#0b0b0c;--card:#141414;--card2:#1c1b18;--line:#3a3220;--line2:#5a4a24;--txt:#f6f1e3;--dim:#b9a878;
