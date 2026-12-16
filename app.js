@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.29.1';
+const APP_VERSION = '1.29.2';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -242,7 +242,7 @@ function renderTemi(){
 let D = clone(DEFAULT);
 
 /* stato dell'interfaccia (non salvato) */
-let uiOff = 0, meseSel = null, filtro = null, tabAttiva = 'andamento', zoomTipo = null, invAperto = false, movNuovo = null;
+let uiOff = 0, meseSel = null, filtro = null, tabAttiva = 'andamento', zoomTipo = null, invAperto = false, movNuovo = null, contoNuovo = null;
 const UI_KEY = 'patrimonio_ui';
 let pieghe = {ogni:false, ric:false, mov:false, cons:false, prev:false};
 let densita = 'largo';
@@ -1226,14 +1226,7 @@ function renderConti(){
               ['investito','var(--tot)','PAC, saveback e rendimento stimato'],
               ['buoni','var(--buoni)','Buoni pasto: si consumano, non si spostano'],
               ['previdenza','var(--dim)','Fondo pensione: bloccato. Conta nel patrimonio, mai nei calcoli. Si aggiorna solo qui']];
-  let h = '';
-  for (const [t,col,desc] of GR){
-    const sel = D.conti.map((c,i) => ({c,i})).filter(o => o.c.t === t);
-    h += `<section class="tgrp" style="--tc:${col}">
-      <div class="grp"><span><i class="tdot"></i>${TIPI[t]}</span><b id="sub-${t}"></b></div>
-      <p class="tdesc">${esc(desc)}</p>`;
-    for (const {c,i} of sel){
-      h += `<div class="conto">
+  const riga = (c, i, t) => `<div class="conto">
         <input class="nome" value="${esc(c.n)}" data-conto="${i}" data-f="n" placeholder="Nome del conto" aria-label="Nome del conto" autocomplete="off">
         <input class="imp" inputmode="decimal" value="${esc(fmtIn(c.v))}" data-conto="${i}" data-f="v" aria-label="Saldo" autocomplete="off">
         <div class="cmeta">
@@ -1246,7 +1239,17 @@ function renderConti(){
           <label>PAC €<input class="imp" inputmode="decimal" data-conto="${i}" data-f="pacImp" value="${num(c.pacImp) ? esc(fmtIn(c.pacImp)) : ''}" placeholder="0" autocomplete="off"></label>
           <label>Frequenza<select data-conto="${i}" data-f="pacFreq"><option value="">Nessun PAC</option>${Object.entries(FREQ).map(([k,v]) => `<option value="${k}"${c.pacFreq === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
         </div>` : ''}</div>`;
-    }
+  let h = '';
+  // conto appena aggiunto: in cima e a contrasto, finché non scegli il tipo
+  const iN = contoNuovo ? D.conti.findIndex(c => c.id === contoNuovo) : -1;
+  if (iN < 0) contoNuovo = null;
+  else h += `<div class="conto-nuovo"><p class="nuovo-t">Nuovo conto: scrivi nome e saldo, poi scegli il tipo</p>${riga(D.conti[iN], iN, D.conti[iN].t)}</div>`;
+  for (const [t,col,desc] of GR){
+    const sel = D.conti.map((c,i) => ({c,i})).filter(o => o.c.t === t && o.i !== iN);
+    h += `<section class="tgrp" style="--tc:${col}">
+      <div class="grp"><span><i class="tdot"></i>${TIPI[t]}</span><b id="sub-${t}"></b></div>
+      <p class="tdesc">${esc(desc)}</p>`;
+    for (const {c,i} of sel) h += riga(c, i, t);
     if (!sel.length) h += `<p class="vuoto" style="margin:8px 0;text-align:left;font-size:12.5px">Nessun conto di questo tipo</p>`;
     h += `</section>`;
   }
@@ -1738,6 +1741,7 @@ function infoSync(){
    ========================================================= */
 function vaiTab(t){
   if (t !== tabAttiva && movNuovo){ movNuovo = null; renderMovs(); }
+  if (t !== tabAttiva && contoNuovo){ contoNuovo = null; renderConti(); }
   tabAttiva = t;
   $$('.tab').forEach(s => s.classList.toggle('on', s.id === 'tab-' + t));
   $$('.tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
@@ -1783,8 +1787,9 @@ document.addEventListener('click', e => {
     case 'stipOk': salvaStip(); break;
     case 'stipRinvia': rinviaStip(); break;
     case 'addConto': {
-      D.conti.push({n:'', v:0, t:'operativo', id:idConto()}); salva(); renderConti(); paint();
-      const ins = $$('#conti [data-f="n"]'); const last = ins.find(x => +x.dataset.conto === D.conti.length-1); if (last) last.focus();
+      const nuovo = {n:'', v:0, t:'operativo', id:idConto()};
+      D.conti.push(nuovo); contoNuovo = nuovo.id; salva(); renderConti(); paint();
+      const ins = $$('#conti [data-f="n"]'); const last = ins.find(x => +x.dataset.conto === D.conti.length-1); if (last){ last.focus(); last.scrollIntoView({block:'center'}); }
       break;
     }
     case 'delConto': elimina('conti', i, renderConti, 'Conto eliminato'); break;
@@ -1960,7 +1965,8 @@ document.addEventListener('change', e => {
   }
   if (t.dataset.conto !== undefined && t.dataset.f === 't'){
     const c = D.conti[+t.dataset.conto]; if (!c) return;
-    c.t = t.value; salva(); renderConti(); applicaPieghe(); paint(); return;
+    c.t = t.value; if (c.id === contoNuovo) contoNuovo = null;
+    salva(); renderConti(); applicaPieghe(); paint(); return;
   }
   if (t.dataset.ric !== undefined && (t.dataset.f === 'da' || t.dataset.f === 'a')){
     const r = D.rics[+t.dataset.ric]; if (!r) return;
