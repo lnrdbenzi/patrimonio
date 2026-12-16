@@ -1030,3 +1030,33 @@ html:is([data-tema="donald"],[data-tema="donald-chiaro"]) #mesi .mh{padding-bott
 html:is([data-tema="donald"],[data-tema="donald-chiaro"]) #mesi .mh b{font-family:var(--font-h);text-transform:uppercase;letter-spacing:.12em;font-weight:800;font-size:calc(15px * var(--fz));background:var(--oro);-webkit-background-clip:text;background-clip:text;color:transparent}
 html:is([data-tema="donald"],[data-tema="donald-chiaro"]) #mesi .mcc{border-top:1px solid var(--bordo)}
 html:is([data-tema="donald"],[data-tema="donald-chiaro"]) :is(#tab-movimenti,#tab-conti,#tab-mesi) .add{border-radius:0}
+
+/* ======================= EURO ripulito (fuori dalla schermata principale) e mesi a banconota ======================= */
+html[data-tema="euro"] :is(#tab-movimenti,#tab-conti,#tab-mesi) :is(input,select,textarea){background-color:transparent;border:0;border-bottom:1px solid var(--line2);border-radius:0;padding:6px 2px;box-shadow:none}
+html[data-tema="euro"] :is(#tab-movimenti,#tab-conti,#tab-mesi) select{padding-right:22px;background-repeat:no-repeat;background-size:10px 6px;background-position:right 2px center;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%239a5f22' stroke-width='1.4'/%3E%3C/svg%3E")}
+html[data-tema="euro"] :is(#tab-movimenti,#tab-conti,#tab-mesi) :is(input,select,textarea):focus{border-bottom:2px solid #9a5f22;background-color:var(--op-soft)}
+html[data-tema="euro"] :is(#tab-movimenti,#tab-conti,#tab-mesi) :is(.item,.conto,.mcc) :is(input,select){font-size:max(16px, calc(17.5px * var(--fz)))}
+html[data-tema="euro"] :is(#tab-movimenti,#tab-conti,#tab-mesi) .tgrp .conto > .imp{font-size:max(16px, calc(19px * var(--fz)));font-family:var(--font-num);font-stretch:118%;font-weight:700}
+html[data-tema="euro"] #tab-conti .tgrp .conto .nome{border-bottom:1px solid transparent;font-size:calc(16.5px * var(--fz))}
+html[data-tema="euro"] .tsel{white-space:nowrap}
+html[data-tema="euro"] :is(#tab-movimenti,#tab-conti,#tab-mesi) :is(.x,.ico){background:transparent;border:0;color:var(--dim)}
+html[data-tema="euro"] :is(#tab-movimenti,#tab-conti,#tab-mesi) .segno{background:transparent;border:0}
+html[data-tema="euro"] :is(#tab-movimenti,#tab-conti,#tab-mesi) .chip{background:transparent;border:1px solid var(--line2);border-radius:10px;color:var(--dim);font-family:"Archivo",sans-serif;font-stretch:108%;font-weight:600}
+html[data-tema="euro"] :is(#tab-movimenti,#tab-conti,#tab-mesi) .chip.on{background:var(--ocra);border-color:transparent;color:#fffaf0;text-shadow:0 1px 0 rgba(90,50,10,.3)}
+html[data-tema="euro"] :is(#tab-movimenti,#tab-conti,#tab-mesi) .add{background:transparent;border:0;border-top:1px solid var(--line2);border-bottom:1px solid var(--line2);border-radius:0;color:#9a5f22;font-family:"Archivo",sans-serif;font-stretch:112%;font-weight:700;letter-spacing:.06em;text-transform:uppercase;font-size:calc(12.5px * var(--fz))}
+html[data-tema="euro"] :is(#tab-movimenti,#tab-conti) .card{background:transparent;border:0;border-top:4px solid transparent;border-image:var(--holo-h) 1;border-radius:0;padding-left:0;padding-right:0;box-shadow:none}
+html[data-tema="euro"] :is(#tab-movimenti,#tab-conti,#tab-mesi) .item{border-top:1px solid #c9a066}
+html[data-tema="euro"] :is(#tab-movimenti,#tab-conti,#tab-mesi) .item:first-child{border-top:0}
+html[data-tema="euro"] :is(#tab-movimenti,#tab-conti,#tab-mesi) .tgrp .conto{border-bottom:1px solid #c9a066}
+html[data-tema="euro"] :is(#tab-movimenti,#tab-conti,#tab-mesi) .tgrp .conto:last-of-type{border-bottom:0}
+html[data-tema="euro"] :is(#tab-movimenti,#tab-conti,#tab-mesi) .tag{background:transparent;border-color:currentColor}
+/* mesi: banconota con archi in filigrana, striscia olografica e filo dello stato */
+html[data-tema="euro"] #mesi .mese, html[data-tema="euro"] #mesi .mese:is(.l1,.l2,.l3,.l4){background:var(--card) url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22160%22%20height%3D%2280%22%20fill%3D%22none%22%20stroke%3D%22%23a8681d%22%20stroke-opacity%3D%220.1%22%20stroke-width%3D%220.6%22%3E%3Cpath%20d%3D%22M66.7%2C80%20A13.3%2C13.3%200%200%201%2093.3%2C80%22/%3E%3Cpath%20d%3D%22M53.3%2C80%20A26.7%2C26.7%200%200%201%20106.7%2C80%22/%3E%3Cpath%20d%3D%22M40.0%2C80%20A40.0%2C40.0%200%200%201%20120.0%2C80%22/%3E%3Cpath%20d%3D%22M26.7%2C80%20A53.3%2C53.3%200%200%201%20133.3%2C80%22/%3E%3Cpath%20d%3D%22M13.3%2C80%20A66.7%2C66.7%200%200%201%20146.7%2C80%22/%3E%3Cpath%20d%3D%22M0.0%2C80%20A80.0%2C80.0%200%200%201%20160.0%2C80%22/%3E%3Cpath%20d%3D%22M80.0%2C80%20L0.0%2C80.0%22/%3E%3Cpath%20d%3D%22M80.0%2C80%20L2.7%2C59.3%22/%3E%3Cpath%20d%3D%22M80.0%2C80%20L10.7%2C40.0%22/%3E%3Cpath%20d%3D%22M80.0%2C80%20L23.4%2C23.4%22/%3E%3Cpath%20d%3D%22M80.0%2C80%20L40.0%2C10.7%22/%3E%3Cpath%20d%3D%22M80.0%2C80%20L59.3%2C2.7%22/%3E%3Cpath%20d%3D%22M80.0%2C80%20L80.0%2C0.0%22/%3E%3Cpath%20d%3D%22M80.0%2C80%20L100.7%2C2.7%22/%3E%3Cpath%20d%3D%22M80.0%2C80%20L120.0%2C10.7%22/%3E%3Cpath%20d%3D%22M80.0%2C80%20L136.6%2C23.4%22/%3E%3Cpath%20d%3D%22M80.0%2C80%20L149.3%2C40.0%22/%3E%3Cpath%20d%3D%22M80.0%2C80%20L157.3%2C59.3%22/%3E%3Cpath%20d%3D%22M80.0%2C80%20L160.0%2C80.0%22/%3E%3C/svg%3E") right -20px bottom -1px/180px 90px no-repeat;border:1px solid var(--line);border-top:3px solid var(--st, var(--line2));border-radius:14px;padding:12px 14px 10px 24px!important;margin:0 0 16px!important;position:relative;overflow:hidden;box-shadow:0 6px 18px rgba(154,95,34,.08)}
+html[data-tema="euro"] #mesi .mese::before{content:"";position:absolute;left:0;top:0;bottom:0;width:9px;background:var(--holo);box-shadow:inset -1px 0 0 rgba(154,95,34,.15)}
+html[data-tema="euro"] #mesi .mese.l1{--st:var(--op)} html[data-tema="euro"] #mesi .mese.l2{--st:var(--ris)} html[data-tema="euro"] #mesi .mese.l3{--st:var(--inv)} html[data-tema="euro"] #mesi .mese.l4{--st:var(--bad)}
+html[data-tema="euro"] #mesi .mh{padding-bottom:6px;margin-bottom:6px;border-bottom:1px dashed var(--line2)}
+html[data-tema="euro"] #mesi .mh b{font-family:var(--font-h);font-stretch:122%;font-weight:800;letter-spacing:.01em;color:#9a5f22;font-size:calc(17px * var(--fz))}
+html[data-tema="euro"] #mesi .mcc{border-top:1px dashed var(--line2)}
+html[data-tema="euro"] .tgrp{border-left:0;position:relative;padding-left:20px}
+html[data-tema="euro"] .tgrp::before{content:"";position:absolute;left:0;top:0;bottom:0;width:8px;border-radius:4px;background:var(--holo);box-shadow:inset -1px 0 0 rgba(154,95,34,.15)}
