@@ -823,3 +823,7 @@ html[data-tema="dollaro"] .prevbtn{border-radius:2px}
 .conto-nuovo .x{margin-left:auto;width:36px;height:34px;min-height:34px}
 html[data-tema="dollaro"] .conto-nuovo{border-radius:2px}
 html[data-tema="dollaro"] .conto-nuovo .conto .nome{border-radius:2px}
+
+/* "gira il telefono": solo su telefono, in verticale */
+.giro{display:none;font-size:12px;color:var(--dim)}
+@media (hover:none) and (pointer:coarse) and (orientation:portrait) and (max-width:600px){ .giro{display:inline} }
