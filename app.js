@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.28.0';
+const APP_VERSION = '1.28.1';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -190,7 +190,7 @@ const LESSICO = {
 TEMI.dollaro = {nome:'Dollaro', ico:['#244b33','#efeedd','#9a7428','#2f6b45']};
 TEMI.euro = {nome:'Euro', ico:['#d9982f','#fffaf0','#2f5fa8','#9a5f22']};
 LESSICO.dollaro = {
-  titolo:'Patrimonio', tAnd:'Quotazione', tMesi:'Emissioni', tMov:'Transazioni', tConti:'Caveau', tAltro:'Zecca',
+  titolo:'Patrimonio', tAnd:'Andamento', tMesi:'Mesi', tMov:'Movimenti', tConti:'Conti', tAltro:'Impostazioni',
   hAnd:'Quotazione mensile', hMese:'Il mese, sportello per sportello', hInv:'Portafoglio', subFine:'Saldi a fine mese',
   kOp:'Contante', kRis:'Fondo di riserva', kMin:'Il mese più magro', kRisA:'Riserva a',
   vOk:'Riserva in cassaforte', vCarta:'Il credito copre', vA1:'Attenzione', vA2:'Allarme', vBust:'In rosso',
@@ -1022,6 +1022,8 @@ function paintChiusura(){
     return;
   }
   const cartaTxt = D.cc ? (sn.carta != null ? ` · carta di ${esc(labMese(shift(mc,-1)))}: ${eur(sn.carta)} €` : ` · carta di ${esc(labMese(shift(mc,-1)))} da scrivere`) : '';
+  // dopo i primi giorni del mese (stipendio e addebito carta passati) non mostro più niente: i saldi si aggiornano da Conti
+  if (mc === meseOggi() && new Date().getDate() > Math.max(10, num(D.gCC))){ ch.innerHTML = ''; return; }
   let h = `<div class="riga"><span>Saldi di ${esc(labMese(mc))} confermati al giorno ${sn.g}${cartaTxt}</span><button class="btn sm" data-act="aggiornaSaldi">Aggiorna</button></div>`;
   const oggi = new Date();
   const [y,m] = mc.split('-').map(Number);
