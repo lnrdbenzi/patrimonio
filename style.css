@@ -593,3 +593,46 @@ html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .seg button.on{backgroun
 html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .nav > .btn{background:var(--card2);border-color:var(--glass-b)}
 html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) :is(.tip,.sheet){background:var(--solid);border-color:var(--glass-b);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
 html:is([data-tema="vetro"],[data-tema="vetro-chiaro"]) .modal{background:rgba(5,8,20,.45)}
+
+/* ======================= SCHERMO LARGO (PC) ======================= */
+#chiusura:empty{display:none}
+@media (min-width:1024px){
+  :root{--side:92px}
+  body{padding-left:var(--side)}
+  main{max-width:1480px;padding:22px 32px 48px}
+  /* barra delle schede: colonna a sinistra */
+  html .tabbar, html[data-tema] .tabbar{top:0!important;bottom:0!important;left:0!important;right:auto!important;width:var(--side)!important;
+    border-radius:0!important;border:0!important;border-right:1px solid var(--line)!important;box-shadow:none!important;
+    padding:calc(16px + var(--safe-t)) 8px 16px!important;background:var(--tabbg)}
+  .tabbar .in{flex-direction:column;gap:6px;max-width:none;margin:0}
+  html .tabbar button, html[data-tema] .tabbar button{flex:none;min-height:66px;border-radius:14px;font-size:11px}
+  .badge{top:10px}
+  /* andamento: numeri e verdetto in alto, i due grafici affiancati, investimenti sotto */
+  #tab-andamento.on{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px 32px;align-items:start}
+  #tab-andamento > *{grid-column:1 / -1;margin:0!important}
+  #tab-andamento > .c-trend{grid-column:1;grid-row:4}
+  #tab-andamento > .c-mese{grid-column:2;grid-row:4}
+  #tab-andamento > .c-inv{grid-row:5}
+  #tab-andamento .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+  /* mesi: schede affiancate */
+  #tab-mesi > .seg{max-width:460px}
+  #mesi{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:22px 28px;align-items:start}
+  #mesi > .mese, html[data-tema] #mesi > .mese{margin:0!important}
+  #storico{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 36px;align-items:start}
+  #storico > .ctab-w, #storico > .note{grid-column:1 / -1}
+  /* movimenti: ogni mese e fisse a sinistra, una tantum a destra */
+  #tab-movimenti.on{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:18px 32px;align-items:start}
+  #tab-movimenti > *{margin:0!important}
+  #tab-movimenti > [data-act="addOggi"]{grid-column:1 / -1;max-width:460px}
+  #tab-movimenti > .c-ogni{grid-column:1;grid-row:2}
+  #tab-movimenti > .c-ric{grid-column:1;grid-row:3}
+  #tab-movimenti > .c-mov{grid-column:2;grid-row:2 / span 2}
+  /* conti: tipi affiancati */
+  #conti{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 32px;align-items:start}
+  /* altro: due colonne */
+  #tab-altro.on{columns:2;column-gap:32px}
+  #tab-altro > .card{break-inside:avoid;display:inline-block;width:100%}
+}
+@media (min-width:1500px){
+  #conti{grid-template-columns:repeat(3,minmax(0,1fr))}
+}

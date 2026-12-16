@@ -14,7 +14,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=1.22.0">
+<link rel="stylesheet" href="style.css?v=1.23.0">
 <script>try{var c=JSON.parse(localStorage.getItem('patrimonio_app_v1'));if(c&&c.D&&c.D.tema)document.documentElement.dataset.tema=c.D.tema;}catch(e){}</script>
 </head>
 <body>
@@ -32,7 +32,7 @@
     <div class="kpis" id="kpis"></div>
     <div class="card" id="verdetto"></div>
 
-    <div class="card">
+    <div class="card c-trend">
       <div class="card-h">
         <div><h2 data-t="hAnd">Andamento mensile</h2><div class="sott" data-t="subFine">Saldi a fine mese</div></div>
         <button class="btn sm" data-act="zoom" data-z="mese" aria-label="Ingrandisci">Ingrandisci</button>
@@ -56,7 +56,7 @@
       <p class="hint">Tocca o trascina sul grafico per leggere i valori.</p>
     </div>
 
-    <div class="card box">
+    <div class="card box c-inv">
       <button class="fold" data-act="invFold" aria-expanded="false" aria-controls="invBody">
         <h2 data-t="hInv">Investimenti</h2><span class="fold-r"><span id="invSint"></span><i class="chev">▾</i></span>
       </button>
@@ -77,7 +77,7 @@
       </div>
     </div>
 
-    <div class="card">
+    <div class="card c-mese">
       <div class="card-h">
         <h2 data-t="hMese">Dentro il mese</h2>
         <button class="btn sm" data-act="zoom" data-z="giorno" aria-label="Ingrandisci">Ingrandisci</button>
@@ -117,7 +117,7 @@
   <!-- MOVIMENTI -->
   <section class="tab" id="tab-movimenti">
     <button class="btn primary wide" data-act="addOggi" data-t="bSpesa" style="margin-bottom:12px">− Spesa di oggi</button>
-    <div class="card box">
+    <div class="card box c-ogni">
       <button class="fold" data-act="fold" data-f="ogni" aria-expanded="false" aria-controls="fold-ogni">
         <h2>Ogni mese</h2><span class="fold-r"><span id="sint-ogni"></span><i class="chev">▾</i></span>
       </button>
@@ -141,7 +141,7 @@
       </div>
     </div>
 
-    <div class="card box">
+    <div class="card box c-ric">
       <button class="fold" data-act="fold" data-f="ric" aria-expanded="false" aria-controls="fold-ric">
         <h2>Spese fisse datate</h2><span class="fold-r"><span id="sint-ric"></span><i class="chev">▾</i></span>
       </button>
@@ -152,7 +152,7 @@
       </div>
     </div>
 
-    <div class="card box">
+    <div class="card box c-mov">
       <button class="fold" data-act="fold" data-f="mov" aria-expanded="false" aria-controls="fold-mov">
         <h2>Una tantum</h2><span class="fold-r"><span id="sint-mov"></span><i class="chev">▾</i></span>
       </button>
@@ -293,8 +293,8 @@
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <noscript><p style="padding:20px">Serve JavaScript.</p></noscript>
-<script src="config.js?v=1.22.0"></script>
-<script src="vendor/supabase.js?v=1.22.0"></script>
-<script src="app.js?v=1.22.0"></script>
+<script src="config.js?v=1.23.0"></script>
+<script src="vendor/supabase.js?v=1.23.0"></script>
+<script src="app.js?v=1.23.0"></script>
 </body>
 </html>
