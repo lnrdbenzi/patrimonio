@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.31.3';
+const APP_VERSION = '1.32.0';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -239,7 +239,7 @@ function applicaTema(){
 }
 function renderTemi(){
   $('#temi').innerHTML = Object.entries(TEMI).map(([k,v]) => `<button class="tema${k === D.tema ? ' on' : ''}" data-act="tema" data-v="${k}" aria-pressed="${k === D.tema}">
-    <span class="sw3"><i style="background:${v.ico[0]}"></i><i style="background:${v.ico[1]}"></i><i style="background:${v.ico[3]}"></i></span>${esc(v.nome)}</button>`).join('');
+    <span class="sw3"><i style="background:${v.ico[0]}"></i><i style="background:${v.ico[1]}"></i><i style="background:${v.ico[3]}"></i></span><span class="tn tn-${k.replace('-chiaro','')}">${esc(v.nome)}</span></button>`).join('');
 }
 
 let D = clone(DEFAULT);
@@ -250,8 +250,13 @@ const UI_KEY = 'patrimonio_ui';
 let pieghe = {ogni:false, ric:false, mov:false, cons:false, prev:false, senzaInv:false, prevInv:false};
 let densita = 'largo';
 try { densita = localStorage.getItem('patrimonio_densita') === 'compatto' ? 'compatto' : 'largo'; } catch(e){}
+let testo = 'normale';
+try { const t = localStorage.getItem('patrimonio_testo'); if (t === 'piccolo' || t === 'grande') testo = t; } catch(e){}
+function fzTesto(){ return testo === 'piccolo' ? 0.9 : testo === 'grande' ? 1.13 : 1; }
 function applicaDensita(){
   document.documentElement.dataset.densita = densita;
+  document.documentElement.dataset.testo = testo;
+  $$('[data-act="testo"]').forEach(b => b.classList.toggle('on', b.dataset.v === testo));
   $$('[data-act="densita"]').forEach(b => b.classList.toggle('on', b.dataset.v === densita));
 }
 try { const u = JSON.parse(localStorage.getItem(UI_KEY) || '{}'); for (const k in pieghe) if (typeof u[k] === 'boolean') pieghe[k] = u[k]; } catch(e){}
@@ -665,7 +670,7 @@ function svgGiorno(G, W, H, fs, key){
     const col = tot >= 0 ? 'var(--tot)' : 'var(--bad)';
     marks += `<line x1="${X(p.g).toFixed(1)}" y1="${P.t}" x2="${X(p.g).toFixed(1)}" y2="${H-P.b}" stroke="${col}" stroke-width="1" opacity="${big?.35:.15}"/>`
       + `<circle cx="${X(p.g).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="${big?(fs>12?4.5:3.6):(fs>12?3:2.4)}" fill="${col}"/>`;
-    if (big && fs > 12) marks += `<text x="${X(p.g).toFixed(1)}" y="${(Y(p.v)-10).toFixed(1)}" fill="${col}" font-size="12" text-anchor="middle">${eur(tot)}</text>`;
+    if (big && fs > 12) marks += `<text x="${X(p.g).toFixed(1)}" y="${(Y(p.v)-10).toFixed(1)}" fill="${col}" font-size="${(12 * fzTesto()).toFixed(1)}" text-anchor="middle">${eur(tot)}</text>`;
   }
   if (key) HOV[key] = {W, pts: pts.filter(p => p.g > 0).map(p => ({x:X(p.g), ys:[Y(p.v)],
     lab: 'Giorno ' + p.g + (p.stima ? ' (stima)' : '') + (p.ev && p.ev.length ? ' · ' + p.ev.map(e => e.n).join(', ') : ''),
@@ -813,7 +818,7 @@ function dimGrafico(el){
   const w = Math.round(el.clientWidth || el.parentElement.clientWidth || 340);
   const W = Math.max(260, w);
   const k = document.documentElement.dataset.densita === 'compatto' ? [0.5, 170, 290] : [0.6, 200, 340];
-  return {W, H:Math.round(clamp(W*k[0], k[1], k[2])), fs:W < 420 ? 10.5 : 11.5};
+  return {W, H:Math.round(clamp(W*k[0], k[1], k[2])), fs:(W < 420 ? 10.5 : 11.5) * fzTesto()};
 }
 
 /* =========================================================
@@ -943,7 +948,7 @@ function paintZoom(R){
   const el = $('#chartBig');
   const W = Math.max(300, Math.round(el.parentElement.parentElement.clientWidth || window.innerWidth - 20));
   const H = Math.max(220, Math.round(Math.min(window.innerHeight - 110, W * 0.62)));
-  el.innerHTML = zoomTipo === 'mese' ? svgMese(R, W, H, 13, 'chartBig') : svgGiorno(giorni(R, meseSel || R.righe[0].key), W, H, 13, 'chartBig');
+  el.innerHTML = zoomTipo === 'mese' ? svgMese(R, W, H, 13 * fzTesto(), 'chartBig') : svgGiorno(giorni(R, meseSel || R.righe[0].key), W, H, 13 * fzTesto(), 'chartBig');
   attachHover('chartBig');
 }
 
@@ -1299,7 +1304,7 @@ function renderConti(){
       <div class="grp"><span><i class="tdot"></i>${TIPI[t]}</span><b id="sub-${t}"></b></div>
       <p class="tdesc">${esc(desc)}</p>`;
     for (const {c,i} of sel) h += riga(c, i, t);
-    if (!sel.length) h += `<p class="vuoto" style="margin:8px 0;text-align:left;font-size:12.5px">Nessun conto di questo tipo</p>`;
+    if (!sel.length) h += `<p class="vuoto" style="margin:8px 0;text-align:left;font-size:calc(12.5px * var(--fz))">Nessun conto di questo tipo</p>`;
     h += `</section>`;
   }
   $('#conti').innerHTML = h;
@@ -1926,6 +1931,10 @@ document.addEventListener('click', e => {
       paint();
       break;
     }
+    case 'testo':
+      testo = ['piccolo','grande'].includes(b.dataset.v) ? b.dataset.v : 'normale';
+      try { localStorage.setItem('patrimonio_testo', testo); } catch(e){}
+      applicaDensita(); paint(); break;
     case 'densita':
       densita = b.dataset.v === 'compatto' ? 'compatto' : 'largo';
       try { localStorage.setItem('patrimonio_densita', densita); } catch(e){}
