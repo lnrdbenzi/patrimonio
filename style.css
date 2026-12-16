@@ -802,3 +802,10 @@ html[data-tema="dollaro"] .tema.on{box-shadow:inset 0 0 0 1px var(--verde)}
 .perf-h{font-size:13px;margin:0 0 6px;font-weight:650;color:var(--txt);font-family:var(--font-h)}
 .perf-h small{display:block;font-weight:400;color:var(--dim);font-size:11.5px;margin-top:2px}
 #invPerf .ctab td small{display:inline;font-size:10.5px}
+
+/* previdenza: ultima istanza, tratteggiata e a richiesta */
+.prevbtn{background:transparent;border:1px dashed var(--line2);color:var(--dim);border-radius:12px;font-size:12px;padding:2px 9px;min-height:24px;display:inline-flex;align-items:center;gap:6px}
+.prevbtn .ln{display:inline-block;width:14px;border-top:2px dashed var(--dim)}
+.prevbtn.on{border-style:solid;color:var(--txt)}
+.totale .conprev{display:block;font-size:12px;font-weight:400;color:var(--dim);text-align:right;font-family:var(--font)}
+html[data-tema="dollaro"] .prevbtn{border-radius:2px}

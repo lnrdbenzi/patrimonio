@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.28.1';
+const APP_VERSION = '1.29.0';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -12,7 +12,7 @@ const LIMITE_FUTURO = '2030-12';
    ========================================================= */
 const MESI  = ['gen','feb','mar','apr','mag','giu','lug','ago','set','ott','nov','dic'];
 const MESIL = ['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'];
-const TIPI  = {operativo:'Operativo', riserva:'Riserva', investito:'Investito', buoni:'Buoni pasto'};
+const TIPI  = {operativo:'Operativo', riserva:'Riserva', investito:'Investito', buoni:'Buoni pasto', previdenza:'Previdenza'};
 const $  = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -244,7 +244,7 @@ let D = clone(DEFAULT);
 /* stato dell'interfaccia (non salvato) */
 let uiOff = 0, meseSel = null, filtro = null, tabAttiva = 'andamento', zoomTipo = null, invAperto = false, movNuovo = null;
 const UI_KEY = 'patrimonio_ui';
-let pieghe = {ogni:false, ric:false, mov:false, cons:false};
+let pieghe = {ogni:false, ric:false, mov:false, cons:false, prev:false};
 let densita = 'largo';
 try { densita = localStorage.getItem('patrimonio_densita') === 'compatto' ? 'compatto' : 'largo'; } catch(e){}
 function applicaDensita(){
@@ -263,6 +263,8 @@ function applicaPieghe(){
     if (body) body.classList.toggle('hidden', !pieghe[k]);
     if (b) b.setAttribute('aria-expanded', pieghe[k]);
   }
+  const bp = $('[data-act="prevOn"]');
+  if (bp){ bp.classList.toggle('hidden', !D.conti.some(c => c.t === 'previdenza')); bp.classList.toggle('on', pieghe.prev); bp.setAttribute('aria-pressed', pieghe.prev); }
   const vp = $('#vistaPrev'), vc = $('#vistaCons');
   if (vp && vc){ vp.classList.toggle('hidden', pieghe.cons); vc.classList.toggle('hidden', !pieghe.cons); }
   $$('[data-act="mesiVista"]').forEach(b => b.classList.toggle('on', (b.dataset.v === 'cons') === pieghe.cons));
@@ -554,7 +556,8 @@ const CUR = (P,H) => `<g class="cur" style="display:none"><line y1="${P.t}" y2="
 function svgMese(R, W, H, fs, key){
   const pts = R.righe, n = pts.length;
   const P = {t:12, r:12, b:24, l:Math.round(fs*4.6)};
-  const vals = pts.flatMap(p => [p.op, p.op+p.ris, p.tot]);
+  const prev = pieghe.prev ? sommaTipo('previdenza') : 0;
+  const vals = pts.flatMap(p => [p.op, p.op+p.ris, p.tot].concat(prev ? [p.tot + prev] : []));
   let mn = Math.min(0, ...vals), mx = Math.max(0, ...vals);
   const pad = (mx-mn)*0.08 || 100; mn = Math.floor((mn-pad)/500)*500; mx = Math.ceil((mx+pad)/500)*500;
   if (mx === mn) mx = mn + 1000;
@@ -581,12 +584,14 @@ function svgMese(R, W, H, fs, key){
       .concat(p.addebito > 0 ? [['Addebito carta mese prima',-p.addebito]] : [])
       .concat(p.intacca > 0 ? [['Dalla riserva',p.intacca]] : [])
       .concat(p.daInv > 0 ? [['Dagli investimenti',p.daInv]] : [])
-      .concat(p.interessi >= 1 ? [['Interessi',p.interessi]] : [])}))};
+      .concat(p.interessi >= 1 ? [['Interessi',p.interessi]] : [])
+      .concat(prev ? [['Con previdenza',p.tot + prev]] : [])}))};
   const gid = 'gm' + key;
   return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Andamento mensile">
     <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--op)" stop-opacity=".3"/><stop offset="100%" stop-color="var(--op)" stop-opacity="0"/></linearGradient></defs>
     ${griglia(mn, mx, Y, P, W, fs)}
     <path d="${area}" fill="url(#${gid})"/>
+    ${prev ? `<path d="${path(p => p.tot + prev)}" fill="none" stroke="var(--dim)" stroke-width="1.6" stroke-dasharray="2 4" opacity=".85"/>` : ''}
     <path d="${path(p => p.tot)}" fill="none" stroke="var(--tot)" stroke-width="2"/>
     <path d="${path(p => p.op+p.ris)}" fill="none" stroke="var(--ris)" stroke-width="2" stroke-dasharray="5 4"/>
     <path d="${path(p => p.op)}" fill="none" stroke="var(--op)" stroke-width="2.6"/>
@@ -997,7 +1002,8 @@ function paintStorico(){
 
 function paintTotConti(){
   for (const t of Object.keys(TIPI)){ const el = document.getElementById('sub-' + t); if (el) el.textContent = eur(sommaTipo(t)) + ' €'; }
-  $('#totConti').textContent = eur(D.conti.reduce((s,c) => s + num(c.v), 0)) + ' €';
+  const prev = sommaTipo('previdenza'), tot = D.conti.reduce((s,c) => s + num(c.v), 0) - prev;
+  $('#totConti').innerHTML = eur(tot) + ' €' + (prev ? `<small class="conprev">con previdenza ${eur(tot + prev)} €</small>` : '');
 }
 
 function notaGiorno(){
@@ -1157,7 +1163,7 @@ function apriAggiornaSaldi(){
   const campoCarta = D.cc ? `<label class="sr"><span>Speso con la carta a ${esc(labMese(pv))}<small>addebito il ${num(D.gCC)} · stimato ${eur(cartaPrev)} €</small></span>
       <input class="imp" inputmode="decimal" id="scCarta" value="${snMc.carta != null ? esc(fmtIn(snMc.carta)) : ''}" placeholder="vuoto = non lo so" autocomplete="off"></label>` : '';
   const gOggi = mc === meseOggi() ? new Date().getDate() : num(D.gStart);
-  const righe = D.conti.map((c,i) => `<label class="sr"><span>${esc(c.n || 'Senza nome')}<small>${TIPI[c.t]}</small></span>
+  const righe = D.conti.map((c,i) => c.t === 'previdenza' ? '' : `<label class="sr"><span>${esc(c.n || 'Senza nome')}<small>${TIPI[c.t]}</small></span>
       <input class="imp" inputmode="decimal" data-sc="${i}" value="${esc(fmtIn(c.v))}" autocomplete="off"></label>`).join('');
   modal({
     title: 'Saldi di ' + labMese(mc),
@@ -1218,7 +1224,8 @@ function renderConti(){
   const GR = [['operativo','var(--op)','Ci passano stipendio e spese di tutti i giorni. % netto: interessi sul saldo'],
               ['riserva','var(--ris)',"Si tocca solo se l'operativo e la carta non bastano"],
               ['investito','var(--tot)','PAC, saveback e rendimento stimato'],
-              ['buoni','var(--buoni)','Buoni pasto: si consumano, non si spostano']];
+              ['buoni','var(--buoni)','Buoni pasto: si consumano, non si spostano'],
+              ['previdenza','var(--dim)','Fondo pensione: bloccato. Conta nel patrimonio, mai nei calcoli. Si aggiorna solo qui']];
   let h = '';
   for (const [t,col,desc] of GR){
     const sel = D.conti.map((c,i) => ({c,i})).filter(o => o.c.t === t);
@@ -1842,6 +1849,7 @@ document.addEventListener('click', e => {
     }
     case 'syncInfo': infoSync(); break;
     case 'fold': apriPiega(b.dataset.f, !pieghe[b.dataset.f]); break;
+    case 'prevOn': apriPiega('prev', !pieghe.prev); paint(); break;
     case 'mesiVista': apriPiega('cons', b.dataset.v === 'cons'); if (pieghe.cons) paintStorico(); break;
     case 'invFold': {
       invAperto = !invAperto;
@@ -1952,7 +1960,7 @@ document.addEventListener('change', e => {
   }
   if (t.dataset.conto !== undefined && t.dataset.f === 't'){
     const c = D.conti[+t.dataset.conto]; if (!c) return;
-    c.t = t.value; salva(); renderConti(); paint(); return;
+    c.t = t.value; salva(); renderConti(); applicaPieghe(); paint(); return;
   }
   if (t.dataset.ric !== undefined && (t.dataset.f === 'da' || t.dataset.f === 'a')){
     const r = D.rics[+t.dataset.ric]; if (!r) return;
