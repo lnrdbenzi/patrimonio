@@ -1,6 +1,6 @@
 // Service worker: l'app si apre anche offline.
 // Rete prima, copia locale se la rete non risponde. Le chiamate al database non passano di qui.
-const CACHE = 'patrimonio-v1.20.0';
+const CACHE = 'patrimonio-v1.21.0';
 const SHELL = [
   './', './index.html', './style.css', './app.js', './config.js', './vendor/supabase.js',
   './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'

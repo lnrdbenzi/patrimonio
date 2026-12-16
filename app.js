@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.20.0';
+const APP_VERSION = '1.21.0';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -322,14 +322,17 @@ function calcola(){
     const stipM = (D.snap[m.key] && D.snap[m.key].stip != null) ? num(D.snap[m.key].stip) : num(D.inMens);
     if (stipM) evTutti.push({g:gs, n:'Stipendio', v:stipM});
     for (const x of ricAttive(m.key)){ const g = Math.min(num(x.g)||1, N); evTutti.push({g, n:x.n, v:-num(x.v)}); }
+    // estratto reale della carta del mese prima, se l'hai scritto: sostituisce la stima
+    const cartaR = (D.cc && D.snap[m.key] && D.snap[m.key].carta != null) ? Math.max(0, num(D.snap[m.key].carta)) : null;
     for (const x of D.movs){
       if (meseDi(x) !== m.key) continue;
       const isCC = D.cc && x.cc;
+      if (isCC && cartaR != null) continue;
       const g = isCC ? Math.min(num(D.gCC)||1, N) : Math.min(num(x.g)||15, N);
       evTutti.push({g, n:x.n + (isCC ? ' (carta)' : ''), v:num(x.v)});
     }
-    const addebito = num(D.ccm[shift(m.key,-1)]) + carry;
-    if (addebito > 0) evTutti.push({g:Math.min(num(D.gCC)||1, N), n:'Carta mese precedente', v:-addebito});
+    const addebito = cartaR != null ? cartaR : num(D.ccm[shift(m.key,-1)]) + carry;
+    if (addebito > 0) evTutti.push({g:Math.min(num(D.gCC)||1, N), n:cartaR != null ? 'Carta di ' + labMese(shift(m.key,-1)) + ' (estratto)' : 'Carta mese precedente', v:-addebito});
     evTutti.sort((a,b) => a.g - b.g);
     const ev = evTutti.filter(e => e.g > from);
     const evPrima = evTutti.filter(e => e.g <= from);
@@ -847,6 +850,7 @@ function paintStorico(){
       <div class="d"><span><b>entrate ${eur(b.entrate)}</b></span><span>stipendio ${eur(b.stip)}</span>${b.extra ? `<span>extra ${eur(b.extra)}</span>` : ''}</div>
       <div class="d"><span><b>spese ${eur(b.spese)}</b></span><span>ordinarie ${eur(b.ord)}</span>${b.fisse ? `<span>fisse ${eur(b.fisse)}</span>` : ''}${b.ut ? `<span>una tantum ${eur(b.ut)}</span>` : ''}</div>
       ${c.buoniRic != null || c.buoniUsati != null ? `<div class="d"><span><b>buoni pasto</b></span><span>ricevuti ${eur(c.buoniRic)}</span><span>usati ${eur(c.buoniUsati)}</span></div>` : ''}
+      ${c.carta != null ? `<div class="d"><span><b>carta</b></span><span>speso ${eur(c.carta)}</span><span>stimato ${eur(num(c.cartaPian) + num(c.ccOutK))}</span></div>` : ''}
       <div class="d"><span class="${c.scarto > 0 ? 'neg' : 'pos'}">rispetto al previsto: ${c.scarto > 0 ? 'speso ' + eur(c.scarto) + ' in più' : 'avanzati ' + eur(-c.scarto)}</span></div>
       <div class="d tiro ${tiro.cl}"><span><b>tiro</b> ${esc(tiro.t)}</span></div>
       <textarea class="cnota" data-nota="${k}" rows="2" maxlength="2000" placeholder="Cosa è cambiato, cosa correggere…" aria-label="Note di ${esc(labMese(k))}">${esc(c.nota || '')}</textarea></div>`;
@@ -880,7 +884,8 @@ function paintChiusura(){
       <button class="btn primary wide" data-act="aggiornaSaldi">${esc(T('bBtn'))}</button></div>`;
     return;
   }
-  let h = `<div class="riga"><span>Saldi di ${esc(labMese(mc))} confermati al giorno ${sn.g}</span><button class="btn sm" data-act="aggiornaSaldi">Aggiorna</button></div>`;
+  const cartaTxt = D.cc ? (sn.carta != null ? ` · carta di ${esc(labMese(shift(mc,-1)))}: ${eur(sn.carta)} €` : ` · carta di ${esc(labMese(shift(mc,-1)))} da scrivere`) : '';
+  let h = `<div class="riga"><span>Saldi di ${esc(labMese(mc))} confermati al giorno ${sn.g}${cartaTxt}</span><button class="btn sm" data-act="aggiornaSaldi">Aggiorna</button></div>`;
   const oggi = new Date();
   const [y,m] = mc.split('-').map(Number);
   if (D.rolling && mc === meseOggi() && sn.stip == null && sn.rinvio !== oggi.toDateString() && oggi.getDate() >= feriale(y, m, num(D.gStip))){
@@ -901,16 +906,16 @@ function mediana(v){
   if (!n) return 0;
   return n % 2 ? a[(n-1)/2] : (a[n/2 - 1] + a[n/2]) / 2;
 }
-function simulaMese(k){
-  // fine mese k ripartendo dai saldi confermati di k, con tutto quello che è segnato adesso
+function simulaMese(k){ const r = simulaRiga(k); return r ? r.op + r.ris : null; }
+function simulaRiga(k){
+  // mese k ripartendo dai saldi confermati di k, con tutto quello che è segnato adesso
   if (!D.rolling || !D.snap[k]) return null;
   const [y1,m1] = k.split('-').map(Number), [y0,m0] = meseOggi().split('-').map(Number);
   const offPrima = uiOff, outPrima = D.outMens;
   try {
     uiOff = (y1-y0)*12 + (m1-m0);
     if (D.snap[k].outMens != null) D.outMens = num(D.snap[k].outMens);
-    const r = calcola().righe.find(x => x.key === k);
-    return r ? r.op + r.ris : null;
+    return calcola().righe.find(x => x.key === k) || null;
   } finally { uiOff = offPrima; D.outMens = outPrima; }
 }
 function previsioneMese(mese){
@@ -918,20 +923,29 @@ function previsioneMese(mese){
   const R = calcola();
   return R.righe[0].op + R.righe[0].ris;
 }
-function salvaSnap(){
+function ricalcolaChiusura(k){
+  // spesa ordinaria vera = quello che manca dai saldi + quello che è finito sulla carta in più del previsto
+  const c = D.chiusure[k];
+  const corr = c.carta != null ? (num(c.carta) - num(c.ccOutK)) - num(c.cartaPian) : 0;
+  c.scarto = c.previsto - c.reale + corr;
+  c.ordinario = Math.max(0, num(c.ritmo) + c.scarto*(365/12)/Math.max(1, num(c.gg)));
+}
+function salvaSnap(carta){
   uiOff = 0;
   const mese = meseCorr(), prev = shift(mese, -1), s = saldiOra();
   const sp = D.snap[prev];
-  let chiuso = null;
-  const sim = sp ? simulaMese(prev) : null;
+  let chiuso = null, ricalcolato = false;
+  const rk = sp ? simulaRiga(prev) : null;
+  const sim = rk ? rk.op + rk.ris : null;
   const previsto = sim != null ? sim : (sp ? sp.prevFine : null);
   if (sp && !D.chiusure[prev] && previsto != null){
     const reale = s.op + s.ris;
-    const scarto = previsto - reale;
     const [py,pm] = prev.split('-').map(Number);
     const gg = Math.max(1, giorniMese(py, pm) - clamp(num(sp.g), 0, giorniMese(py, pm)));   // giorni davvero previsti
-    const ordinario = Math.max(0, num(sp.outMens != null ? sp.outMens : D.outMens) + scarto*(365/12)/gg);
-    D.chiusure[prev] = {previsto, reale, scarto, ordinario, ritmo:num(sp.outMens != null ? sp.outMens : D.outMens)};
+    D.chiusure[prev] = {previsto, reale, scarto:0, ordinario:0, ritmo:num(sp.outMens != null ? sp.outMens : D.outMens), gg,
+      cartaPian:num(D.ccm[prev]) + num(rk && rk.auto), ccOutK:num(rk && rk.ccOut)};
+    if (carta != null) D.chiusure[prev].carta = carta;
+    ricalcolaChiusura(prev);
     const bm = bilancioMese(prev);
     Object.assign(D.chiusure[prev], {stip:bm.stip, extra:bm.extra, ut:bm.ut, fisse:bm.fisse});
     if (sp.buoniRic != null || num(sp.buoni) || num(s.buoni)){
@@ -941,14 +955,20 @@ function salvaSnap(){
       D.chiusure[prev].buoniUsati = Math.max(0, num(sp.buoni) + (dentro ? 0 : ric) - num(s.buoni));
     }
     chiuso = prev;
+  } else if (D.chiusure[prev] && D.chiusure[prev].gg != null && (carta != null ? carta : null) !== (D.chiusure[prev].carta != null ? D.chiusure[prev].carta : null)){
+    // estratto scritto o corretto dopo la chiusura: ricalcolo il mese chiuso
+    if (carta != null) D.chiusure[prev].carta = carta; else delete D.chiusure[prev].carta;
+    ricalcolaChiusura(prev); ricalcolato = true;
   }
   const vecchio = D.snap[mese] || {};
   D.snap[mese] = {g:num(D.gStart), ...s, outMens:num(D.outMens), prevFine:null};
   if (vecchio.stip != null) D.snap[mese].stip = vecchio.stip;
+  if (vecchio.buoniRic != null) D.snap[mese].buoniRic = vecchio.buoniRic;
+  if (carta != null) D.snap[mese].carta = carta;
   D.snap[mese].prevFine = previsioneMese(mese);
   salva();
   renderAll();
-  if (!chiuso){ toast(T('tSaldi')); return; }
+  if (!chiuso){ toast(ricalcolato ? labMese(prev) + ' ricalcolato con la carta: spesa ordinaria ' + eur(D.chiusure[prev].ordinario) + ' €/mese' : T('tSaldi')); return; }
   const ord = D.chiusure[chiuso].ordinario;
   if (!D.autoRitmo){ toast(labMese(chiuso) + ' chiuso: spesa ordinaria ' + eur(ord) + ' €/mese'); return; }
   // ritmo: mediana degli ultimi mesi chiusi, da confermare
@@ -977,7 +997,10 @@ function salvaSnap(){
 }
 
 function apriAggiornaSaldi(){
-  const mc = meseCorr();
+  const mc = meseCorr(), pv = shift(mc, -1), snMc = D.snap[mc] || {};
+  const cartaPrev = num(D.ccm[pv]) + Math.abs(D.movs.filter(x => x.cc && x.m === pv && num(x.v) < 0).reduce((a,x) => a + num(x.v), 0));
+  const campoCarta = D.cc ? `<label class="sr"><span>Speso con la carta a ${esc(labMese(pv))}<small>addebito il ${num(D.gCC)} · stimato ${eur(cartaPrev)} €</small></span>
+      <input class="imp" inputmode="decimal" id="scCarta" value="${snMc.carta != null ? esc(fmtIn(snMc.carta)) : ''}" placeholder="vuoto = non lo so" autocomplete="off"></label>` : '';
   const gOggi = mc === meseOggi() ? new Date().getDate() : num(D.gStart);
   const righe = D.conti.map((c,i) => `<label class="sr"><span>${esc(c.n || 'Senza nome')}<small>${TIPI[c.t]}</small></span>
       <input class="imp" inputmode="decimal" data-sc="${i}" value="${esc(fmtIn(c.v))}" autocomplete="off"></label>`).join('');
@@ -985,11 +1008,13 @@ function apriAggiornaSaldi(){
     title: 'Saldi di ' + labMese(mc),
     body: `<p class="note" style="margin:0 0 8px">Scrivi i saldi di oggi, poi conferma.</p>
       <label class="sr"><span>Saldi al giorno<small>${esc(labMese(mc))}</small></span><input class="imp" inputmode="numeric" id="scG" value="${gOggi}" autocomplete="off"></label>
-      ${righe || '<p class="vuoto">Nessun conto: aggiungine uno nella scheda Conti.</p>'}`,
+      ${righe || '<p class="vuoto">Nessun conto: aggiungine uno nella scheda Conti.</p>'}
+      ${campoCarta}`,
     buttons: [{label:'Conferma saldi', cls:'primary', onClick: m => {
       m.querySelectorAll('[data-sc]').forEach(inp => { const c = D.conti[+inp.dataset.sc]; if (c) c.v = num(inp.value); });
       D.gStart = clamp(Math.round(num(m.querySelector('#scG').value)), 0, 31);
-      salvaSnap();
+      const ic = m.querySelector('#scCarta');
+      salvaSnap(ic && String(ic.value).trim() !== '' ? Math.max(0, num(ic.value)) : null);
     }}]
   });
 }
