@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.30.0';
+const APP_VERSION = '1.31.0';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -82,7 +82,7 @@ const DEFAULT = {
   reb:false, rebDa:'', soglia:1000,
   rolling:true, nVista:12, start:'', end:'',
   autoRitmo:true, mediaMesi:3,
-  gStart:1, ccm:{}, snap:{}, chiusure:{}, parziali:{}, snapInv:[], pacStoria:[],
+  gStart:1, ccm:{}, snap:{}, chiusure:{}, parziali:{}, snapInv:[], pacStoria:[], scost:[],
   rics:[], movs:[],
   tema:'scuro', rendOn:false, rend:4, saveback:11, invVista:'conti'
 };
@@ -90,7 +90,7 @@ const DEFAULT = {
 function normalizza(o){
   const src = (o && typeof o === 'object' && !Array.isArray(o)) ? clone(o) : {};
   const d = Object.assign(clone(DEFAULT), src);
-  for (const k of ['conti','rics','movs','snapInv','pacStoria']) if (!Array.isArray(d[k])) d[k] = [];
+  for (const k of ['conti','rics','movs','snapInv','pacStoria','scost']) if (!Array.isArray(d[k])) d[k] = [];
   d.snapInv = d.snapInv.filter(s => s && /^\d{4}-\d{2}-\d{2}$/.test(s.d) && s.conti && typeof s.conti === 'object');
   d.pacStoria = d.pacStoria.filter(s => s && /^\d{4}-\d{2}-\d{2}$/.test(s.d) && s.q && typeof s.q === 'object');
   for (const k of ['snap','chiusure','ccm','parziali']) if (!d[k] || typeof d[k] !== 'object' || Array.isArray(d[k])) d[k] = {};
@@ -101,6 +101,8 @@ function normalizza(o){
     if (num(c.pacImp) > 0) x.pacImp = Math.max(0, num(c.pacImp));
     if (['m','w','2m'].includes(c.pacFreq)) x.pacFreq = c.pacFreq;
     if (num(c.vers) > 0) x.vers = Math.max(0, num(c.vers));
+    if (/^\d{4}-\d{2}-\d{2}$/.test(c.dv || '')) x.dv = c.dv;
+    if (c.vRif != null && isFinite(num(c.vRif))) x.vRif = num(c.vRif);
     return x;
   });
   d.saveback = Math.max(0, num(d.saveback));
@@ -397,6 +399,19 @@ function paintPerf(){
 
 function pacMeseConto(c){ const i = Math.max(0, num(c.pacImp)); return c.pacFreq === 'w' ? i*52/12 : c.pacFreq === '2m' ? i*2 : c.pacFreq === 'm' ? i : 0; }
 function pacPerConto(){ return D.conti.some(c => c.t === 'investito' && pacMeseConto(c) > 0); }
+// saldo stimato di un conto che cresce da solo: previdenza (rendimento + versamenti dalla busta), investiti (solo rendimento)
+function cresceDaSolo(c){ return (c.t === 'previdenza' && (num(c.r) || num(c.vers))) || (c.t === 'investito' && D.rendOn && tassoConto(c)); }
+function stimaConto(c, v, dA, dB){
+  if (!dA || !dB || dB <= dA || !cresceDaSolo(c)) return v;
+  if (c.t === 'investito') return v * Math.pow(1 + tassoConto(c)/100, giorniTra(dA, dB) / 365);
+  const f = Math.pow(1 + num(c.r)/100, 1/365), vers = Math.max(0, num(c.vers)), t = new Date(dA + 'T12:00');
+  for (let n = 0; n < 4000; n++){
+    t.setDate(t.getDate() + 1); const d = isoData(t); if (d > dB) break;
+    if (d.endsWith('-01')) v += vers;
+    v *= f;
+  }
+  return v;
+}
 function pacMensile(){ return pacPerConto() ? D.conti.filter(c => c.t === 'investito').reduce((a,c) => a + pacMeseConto(c), 0) : num(D.savMens); }
 function tassoConto(c){ return c.r != null ? num(c.r) : num(D.rend); }
 // interessi sui conti liquidi: % netta scritta dall'utente, media pesata sui saldi del tipo
@@ -420,8 +435,9 @@ function calcola(){
   let carry = 0;
   const GGM = 365/12;
   // investimenti seguiti conto per conto: PAC e Saveback vanno ai conti con PAC
+  const dataP = P0 + '-' + String(clamp(gIniz, 1, 31)).padStart(2, '0');
   let invC = D.conti.filter(c => c.t === 'investito');
-  let invV = invC.map(c => num(c.v));
+  let invV = invC.map(c => sp ? num(c.v) : stimaConto(c, num(c.v), c.dv, dataP));
   if (!invC.length){ invC = [{n:'Investimenti', v:0, t:'investito'}]; invV = [0]; }
   if (sp){
     const t0 = invV.reduce((a,b) => a + b, 0), t = num(sp.inv);
@@ -442,7 +458,7 @@ function calcola(){
   const inv0 = invV.slice();
   // previdenza: cresce col suo rendimento e con i versamenti dalla busta, fuori da ogni altro calcolo
   const prevC = D.conti.filter(c => c.t === 'previdenza');
-  const prevV = prevC.map(c => num(c.v)), prev0 = prevV.slice();
+  const prevV = prevC.map(c => stimaConto(c, num(c.v), c.dv, dataP)), prev0 = prevV.slice();
   const fdP = prevC.map(c => Math.pow(1 + (c.r != null ? num(c.r) : 0)/100, 1/365));
   const versP = prevC.map(c => Math.max(0, num(c.vers)));
   let versato = sumInv();
@@ -1198,7 +1214,8 @@ function apriAggiornaSaldi(){
         const r0 = calcola().righe.find(x => x.key === mc), p = r0 && r0.serie.find(x => x.g === gNuovo);
         if (p) parz = {da:num(D.gStart), a:gNuovo, previsto:p.disp};
       }
-      m.querySelectorAll('[data-sc]').forEach(inp => { const c = D.conti[+inp.dataset.sc]; if (c) c.v = num(inp.value); });
+      const dSaldi = mc + '-' + String(clamp(gNuovo, 1, 31)).padStart(2, '0');
+      m.querySelectorAll('[data-sc]').forEach(inp => { const c = D.conti[+inp.dataset.sc]; if (c){ c.v = num(inp.value); c.dv = dSaldi; c.vRif = c.v; } });
       D.gStart = clamp(Math.round(num(m.querySelector('#scG').value)), 0, 31);
       const ic = m.querySelector('#scCarta');
       salvaSnap(ic && String(ic.value).trim() !== '' ? Math.max(0, num(ic.value)) : null, parz);
@@ -1239,6 +1256,13 @@ function optMesi(val, vuoto){
     + rangeMesi([val]).map(k => `<option value="${k}"${k === val ? ' selected' : ''}>${labMedio(k)}</option>`).join('');
 }
 
+function infoStima(c){
+  const oggi = isoOggi(), parti = [];
+  if (c.dv && c.dv < oggi) parti.push(`stima a oggi <b>${eur(stimaConto(c, num(c.v), c.dv, oggi))} €</b> (saldo vero del ${esc(labData(c.dv))})`);
+  const s = D.scost.filter(x => x.id === c.id).pop();
+  if (s){ const sc = s.reale - s.stimato; parti.push(`ultimo controllo ${esc(labData(s.d))}: stimato ${eur(s.stimato)}, reale ${eur(s.reale)} <span class="${sc < 0 ? 'neg' : 'pos'}">(${sc >= 0 ? '+' : '−'}${eur(Math.abs(sc))})</span>`); }
+  return parti.length ? `<p class="cstima">${parti.join(' · ')}</p>` : '';
+}
 function renderConti(){
   const GR = [['operativo','var(--op)','Ci passano stipendio e spese di tutti i giorni. % netto: interessi sul saldo'],
               ['riserva','var(--ris)',"Si tocca solo se l'operativo e la carta non bastano"],
@@ -1258,6 +1282,7 @@ function renderConti(){
           <label>PAC €<input class="imp" inputmode="decimal" data-conto="${i}" data-f="pacImp" value="${num(c.pacImp) ? esc(fmtIn(c.pacImp)) : ''}" placeholder="0" autocomplete="off"></label>
           <label>Frequenza<select data-conto="${i}" data-f="pacFreq"><option value="">Nessun PAC</option>${Object.entries(FREQ).map(([k,v]) => `<option value="${k}"${c.pacFreq === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
         </div>` : ''}
+        ${cresceDaSolo(c) ? infoStima(c) : ''}
         ${t === 'previdenza' ? `<div class="invx">
           <label>Rend. % annuo<input class="imp" inputmode="decimal" data-conto="${i}" data-f="r" value="${c.r != null ? esc(fmtIn(c.r)) : ''}" placeholder="0" autocomplete="off"></label>
           <label>Versi €/mese<input class="imp" inputmode="decimal" data-conto="${i}" data-f="vers" value="${num(c.vers) ? esc(fmtIn(c.vers)) : ''}" placeholder="0" autocomplete="off"></label>
@@ -1965,6 +1990,19 @@ document.addEventListener('input', e => {
 
 document.addEventListener('change', e => {
   const t = e.target;
+  if (t.dataset.conto !== undefined && t.dataset.f === 'v'){
+    const c = D.conti[+t.dataset.conto]; if (!c) return;
+    const oggi = isoOggi();
+    if (cresceDaSolo(c) && c.dv && c.vRif != null && c.dv < oggi){
+      const stimato = stimaConto(c, num(c.vRif), c.dv, oggi), reale = num(c.v);
+      D.scost.push({id:c.id, da:c.dv, d:oggi, v0:num(c.vRif), stimato, reale});
+      if (D.scost.length > 60) D.scost = D.scost.slice(-60);
+      const sc = reale - stimato;
+      toast(`${c.n || 'Conto'}: stimato ${eur(stimato)} €, reale ${eur(reale)} € (${sc >= 0 ? '+' : '−'}${eur(Math.abs(sc))} €)`);
+    }
+    c.dv = oggi; c.vRif = num(c.v);
+    salva(); renderConti(); paint(); return;
+  }
   if (t.dataset.sw){
     D[t.dataset.sw] = t.checked;
     if (t.dataset.sw === 'rolling'){ uiOff = 0; meseSel = null; salva(); renderAll(); }

@@ -831,3 +831,6 @@ html[data-tema="dollaro"] .conto-nuovo .conto .nome{border-radius:2px}
 .prevbtn .ln:not(.dash){border-top-style:solid;border-top-color:var(--tot)}
 .itab tr.prevr td{color:var(--dim)}
 .itab tr.prevr .ln{display:inline-block;width:12px;border-top:2px dashed var(--dim);margin-right:6px;vertical-align:middle}
+
+.tgrp .conto .cstima{grid-column:1 / -1;margin:0;font-size:12px;color:var(--dim);line-height:1.4}
+.tgrp .conto .cstima b{color:var(--txt);font-weight:600}
