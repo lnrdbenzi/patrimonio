@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.24.0';
+const APP_VERSION = '1.25.0';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -184,6 +184,28 @@ const LESSICO = {
     bBtn:'Contiamo i soldi', sOk:'Salvato. Perfetto', tSaldi:'Saldi confermati. Tremendo.', bPrev:'Previsioni', bCons:'I record'
   }
 };
+/* temi soldi */
+TEMI.dollaro = {nome:'Dollaro', ico:['#244b33','#efeedd','#9a7428','#2f6b45']};
+TEMI.euro = {nome:'Euro', ico:['#d9982f','#fffaf0','#2f5fa8','#9a5f22']};
+LESSICO.dollaro = {
+  titolo:'Patrimonio', tAnd:'Quotazione', tMesi:'Emissioni', tMov:'Transazioni', tConti:'Caveau', tAltro:'Zecca',
+  hAnd:'Quotazione mensile', hMese:'Il mese, sportello per sportello', hInv:'Portafoglio', subFine:'Saldi a fine mese',
+  kOp:'Contante', kRis:'Fondo di riserva', kMin:'Il mese più magro', kRisA:'Riserva a',
+  vOk:'Riserva in cassaforte', vCarta:'Il credito copre', vA1:'Attenzione', vA2:'Allarme', vBust:'In rosso',
+  bT:'Conta dei saldi di', bP:'Contante alla mano: scrivi i saldi di oggi e rivaluto il ritmo di spesa.',
+  bBtn:'Conta i saldi', sOk:'Vidimato', sSave:'Vidimo…', tSaldi:'Saldi vidimati', bSpesa:'− Uscita di cassa',
+  nuova:'Nuova uscita: causale e importo', seiQui:'sei qui', bPrev:'Previsione', bCons:'Libro mastro'
+};
+LESSICO.euro = {
+  titolo:'Patrimonio', tAnd:'Proiezione', tMesi:'Periodi', tMov:'Flussi', tConti:'Attivi', tAltro:'Impostazioni',
+  hAnd:'Proiezione mensile', hMese:'Dettaglio giornaliero', hInv:'Portafoglio titoli', subFine:'Saldi a fine periodo',
+  kOp:'Liquidità disponibile', kRis:'Riserva prudenziale', kMin:'Minimo di fine mese', kRisA:'Riserva a',
+  vOk:'Riserva integra, stabilità garantita', vCarta:'Linea di credito attiva:', vA1:'Allerta di primo livello', vA2:'Allerta di secondo livello', vBust:'Saldo negativo: serve un intervento',
+  bT:'Verifica dei saldi di', bP:'Comunica i saldi di oggi: aggiorno le proiezioni e ricalibro il ritmo di spesa.',
+  bBtn:'Comunica i saldi', sOk:'Acquisito', sSave:'Acquisisco…', tSaldi:'Saldi acquisiti', bSpesa:'− Spesa odierna',
+  nuova:'Nuova spesa: descrizione e importo', seiQui:'oggi', bPrev:'Proiezione', bCons:'Rendiconto'
+};
+
 function T(k){ const t = TEMI[D.tema]; const l = LESSICO[(t && t.lex) || D.tema]; return (l && l[k]) || LESSICO.base[k] || k; }
 
 function faviconTema(t){
