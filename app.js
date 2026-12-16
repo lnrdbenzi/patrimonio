@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.31.0';
+const APP_VERSION = '1.31.1';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -764,7 +764,7 @@ function paintInvest(R){
     ${cp ? `<tr class="tot prevr"><td>Con previdenza</td><td>${eur(oggi + R.prev0.reduce((s,v) => s + v, 0))}</td><td>${eur(fin.inv + fin.prev)}</td><td></td></tr>` : ''}</table>`;
   paintPerf();
   $('#invNota').textContent = `Versi ${eur(vers)} € in ${R.righe.length} mesi: PAC ${eur(pacMensile())} €/mese più Saveback ${eur(D.saveback)} € il 1° del mese, divisi tra i conti ${pacPerConto() ? 'in proporzione al loro PAC' : 'con PAC in proporzione al valore'}. `
-    + (D.rendOn ? 'Il rendimento è una stima, non una promessa.' : 'Rendimento spento: la crescita è solo quello che versi. Lo accendi in Altro → Scenario.');
+    + (D.rendOn ? 'Il rendimento è una stima.' : 'Rendimento spento: la crescita è solo quello che versi. Lo accendi in Altro → Scenario.');
 }
 
 function giorni(R, k){
@@ -1267,8 +1267,8 @@ function renderConti(){
   const GR = [['operativo','var(--op)','Ci passano stipendio e spese di tutti i giorni. % netto: interessi sul saldo'],
               ['riserva','var(--ris)',"Si tocca solo se l'operativo e la carta non bastano"],
               ['investito','var(--tot)','PAC, saveback e rendimento stimato'],
-              ['buoni','var(--buoni)','Buoni pasto: si consumano, non si spostano'],
-              ['previdenza','var(--dim)','Fondo pensione: bloccato, mai nei calcoli. Rendimento e versamenti dalla busta servono solo a vederlo crescere. Si aggiorna solo qui']];
+              ['buoni','var(--buoni)','Buoni pasto: si spendono solo in negozio'],
+              ['previdenza','var(--dim)','Fondo pensione bloccato, escluso dai calcoli. Rendimento e versamenti dalla busta mostrano come cresce. Si aggiorna qui']];
   const riga = (c, i, t) => `<div class="conto">
         <input class="nome" value="${esc(c.n)}" data-conto="${i}" data-f="n" placeholder="Nome del conto" aria-label="Nome del conto" autocomplete="off">
         <input class="imp" inputmode="decimal" value="${esc(fmtIn(c.v))}" data-conto="${i}" data-f="v" aria-label="Saldo" autocomplete="off">
