@@ -1001,3 +1001,32 @@ html:is([data-tema="zohran"],[data-tema="zohran-chiaro"]) #mesi .mese.l1{--sh:va
 html:is([data-tema="zohran"],[data-tema="zohran-chiaro"]) #mesi .mh{padding-bottom:6px;margin-bottom:6px;border-bottom:2px dotted var(--line2)}
 html[data-tema="zohran-chiaro"] #mesi .mh{border-bottom-color:var(--line2)}
 html:is([data-tema="zohran"],[data-tema="zohran-chiaro"]) #mesi .mcc{border-top:2px dotted var(--line2)}
+
+/* ======================= DONALD ripulito (fuori dalla schermata principale): fili d'oro ======================= */
+html:is([data-tema="donald"],[data-tema="donald-chiaro"]) :is(#tab-movimenti,#tab-conti,#tab-mesi) :is(input,select,textarea){background-color:transparent;border:0;border-bottom:1px solid var(--line2);border-radius:0;padding:6px 2px;box-shadow:none}
+html:is([data-tema="donald"],[data-tema="donald-chiaro"]) :is(#tab-movimenti,#tab-conti,#tab-mesi) select{padding-right:22px;background-repeat:no-repeat;background-size:10px 6px;background-position:right 2px center;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23c99a2e' stroke-width='1.4'/%3E%3C/svg%3E")}
+html:is([data-tema="donald"],[data-tema="donald-chiaro"]) :is(#tab-movimenti,#tab-conti,#tab-mesi) :is(input,select,textarea):focus{border-bottom:2px solid var(--op);background-color:var(--op-soft)}
+html:is([data-tema="donald"],[data-tema="donald-chiaro"]) :is(#tab-movimenti,#tab-conti,#tab-mesi) :is(.item,.conto,.mcc) :is(input,select){font-size:max(16px, calc(17.5px * var(--fz)))}
+html:is([data-tema="donald"],[data-tema="donald-chiaro"]) :is(#tab-movimenti,#tab-conti,#tab-mesi) .tgrp .conto > .imp{font-size:max(16px, calc(19px * var(--fz)));font-family:var(--font-num);font-weight:700}
+html:is([data-tema="donald"],[data-tema="donald-chiaro"]) #tab-conti .tgrp .conto .nome{border-bottom:1px solid transparent;font-size:calc(16.5px * var(--fz))}
+html:is([data-tema="donald"],[data-tema="donald-chiaro"]) .tsel{white-space:nowrap}
+html:is([data-tema="donald"],[data-tema="donald-chiaro"]) :is(#tab-movimenti,#tab-conti,#tab-mesi) :is(.x,.ico){background:transparent;border:0;color:var(--dim)}
+html:is([data-tema="donald"],[data-tema="donald-chiaro"]) :is(#tab-movimenti,#tab-conti,#tab-mesi) .segno{background:transparent;border:0}
+html:is([data-tema="donald"],[data-tema="donald-chiaro"]) :is(#tab-movimenti,#tab-conti,#tab-mesi) .chip{background:transparent;border:1px solid var(--line2);border-radius:2px;color:var(--dim);letter-spacing:.04em}
+html:is([data-tema="donald"],[data-tema="donald-chiaro"]) :is(#tab-movimenti,#tab-conti,#tab-mesi) .chip.on{background:var(--oro-btn);border-color:#c99a2e;color:#1a1714;font-weight:700}
+html:is([data-tema="donald"],[data-tema="donald-chiaro"]) :is(#tab-movimenti,#tab-conti,#tab-mesi) .add{background:transparent;border:0;border-top:1px solid var(--line2);border-bottom:1px solid var(--line2);color:var(--oro-h);letter-spacing:.1em;text-transform:uppercase;font-family:var(--font-h);font-weight:700;font-size:calc(13px * var(--fz))}
+html:is([data-tema="donald"],[data-tema="donald-chiaro"]) :is(#tab-movimenti,#tab-conti) .card{background:transparent;border:0;border-top:1px solid var(--op);box-shadow:0 -4px 0 -3px var(--op);padding-left:0;padding-right:0;border-radius:0}
+html:is([data-tema="donald"],[data-tema="donald-chiaro"]) :is(#tab-movimenti,#tab-conti,#tab-mesi) .item{border-top:1px solid var(--op)}
+html:is([data-tema="donald"],[data-tema="donald-chiaro"]) :is(#tab-movimenti,#tab-conti,#tab-mesi) .item:first-child{border-top:0}
+html:is([data-tema="donald"],[data-tema="donald-chiaro"]) :is(#tab-movimenti,#tab-conti,#tab-mesi) .tgrp .conto{border-bottom:1px solid var(--op)}
+html:is([data-tema="donald"],[data-tema="donald-chiaro"]) :is(#tab-movimenti,#tab-conti,#tab-mesi) .tgrp .conto:last-of-type{border-bottom:0}
+html:is([data-tema="donald"],[data-tema="donald-chiaro"]) :is(#tab-movimenti,#tab-conti,#tab-mesi) .tag, html:is([data-tema="donald"],[data-tema="donald-chiaro"]) .legend .tag{background:transparent;border-color:currentColor;border-radius:2px}
+html:is([data-tema="donald"],[data-tema="donald-chiaro"]) :is(#tab-movimenti,#tab-conti,#tab-mesi) .tag.t1, html:is([data-tema="donald"],[data-tema="donald-chiaro"]) :is(#tab-movimenti,#tab-conti,#tab-mesi) .tag:is(.cc,.carta){color:var(--oro-h)}
+/* mesi: lastra con filo d'oro, nome in Bodoni maiuscolo dorato */
+html:is([data-tema="donald"],[data-tema="donald-chiaro"]) #mesi .mese, html:is([data-tema="donald"],[data-tema="donald-chiaro"]) #mesi .mese:is(.l1,.l2,.l3,.l4){background:var(--card);border:1px solid var(--bordo);border-top:2px solid var(--st, var(--op));border-radius:2px;padding:12px 14px 10px!important;margin:0 0 16px!important}
+html:is([data-tema="donald"],[data-tema="donald-chiaro"]) #mesi .mese.l1{--st:var(--op)} html:is([data-tema="donald"],[data-tema="donald-chiaro"]) #mesi .mese.l2{--st:var(--ris)} html:is([data-tema="donald"],[data-tema="donald-chiaro"]) #mesi .mese.l3{--st:var(--inv)} html:is([data-tema="donald"],[data-tema="donald-chiaro"]) #mesi .mese.l4{--st:var(--bad)}
+html:is([data-tema="donald"],[data-tema="donald-chiaro"]) #mesi .mh{padding-bottom:7px;margin-bottom:7px;border-bottom:1px solid var(--bordo)}
+html:is([data-tema="donald"],[data-tema="donald-chiaro"]) #mesi .mh b{font-family:var(--font-h);text-transform:uppercase;letter-spacing:.12em;font-weight:800;font-size:calc(15px * var(--fz));background:var(--oro);-webkit-background-clip:text;background-clip:text;color:transparent}
+html:is([data-tema="donald"],[data-tema="donald-chiaro"]) #mesi .mcc{border-top:1px solid var(--bordo)}
+html:is([data-tema="donald"],[data-tema="donald-chiaro"]) :is(#tab-movimenti,#tab-conti,#tab-mesi) .add{border-radius:0}
