@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.42.0';
+const APP_VERSION = '1.42.1';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -625,14 +625,15 @@ function svgMese(R, W, H, fs, key){
     dots += `<circle cx="${X(i).toFixed(1)}" cy="${Y(p.op).toFixed(1)}" r="${rr}" fill="${col}"${lvl?' stroke="var(--bg)" stroke-width="1.5"':''}/>`;
   });
   if (key) HOV[key] = {W, pts: pts.map((p,i) => ({x:X(i), ys:[Y(p.op), Y(p.op+p.ris), Y(tot(p))], lab:'Fine ' + p.lab2,
-    rows: [['Operativo',p.op],['Con riserva',p.op+p.ris],[sI ? 'Totale senza investimenti' : 'Totale',tot(p)]]
+    rows: [['Operativo',p.op],[sI ? 'Totale senza investimenti' : 'Totale',tot(p)]]
       .concat(p.ccOut > 0 ? [['Pagato con la carta',-p.ccOut]] : [])
       .concat(p.auto > 0 ? [['Coperto con la carta',p.auto]] : [])
       .concat(p.addebito > 0 ? [['Addebito carta mese prima',-p.addebito]] : [])
       .concat(p.intacca > 0 ? [['Dalla riserva',p.intacca]] : [])
       .concat(p.daInv > 0 ? [['Dagli investimenti',p.daInv]] : [])
       .concat(p.interessi >= 1 ? [['Interessi',p.interessi]] : [])
-      .concat(conPrev ? [['Con previdenza',totP(p)]] : [])}))};
+      .concat(conPrev ? [['Con previdenza',totP(p)]] : [])
+      .concat([['Entrate',p.entra,'sep+'],['Uscite',p.esce,'meno']])}))};
   const gid = 'gm' + key;
   return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Andamento mensile">
     <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--op)" stop-opacity=".3"/><stop offset="100%" stop-color="var(--op)" stop-opacity="0"/></linearGradient></defs>
@@ -817,7 +818,7 @@ function attachHover(id){
         else c.style.display = 'none';
       });
     }
-    tip.innerHTML = `<div class="t">${esc(p.lab)}</div>` + p.rows.map(x => `<div class="r"><span>${esc(x[0])}</span><b>${eur(x[1])} €</b></div>`).join('');
+    tip.innerHTML = `<div class="t">${esc(p.lab)}</div>` + p.rows.map(x => `<div class="r${(x[2] || '').includes('sep') ? ' sep' : ''}"><span>${esc(x[0])}</span><b>${(x[2] || '').includes('meno') ? '−' : (x[2] || '').includes('+') && x[1] > 0 ? '+' : ''}${eur(x[1])} €</b></div>`).join('');
     tip.style.display = 'block';
     const left = p.x / d.W * r.width, half = tip.offsetWidth / 2 + 2;
     tip.style.left = clamp(left, half, Math.max(half, r.width - half)) + 'px';
