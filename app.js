@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.39.0';
+const APP_VERSION = '1.40.0';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -359,9 +359,11 @@ function versatoTra(id, dA, dB){
     let r = recs[0]; for (const x of recs){ if (x.d <= d) r = x; else break; }
     const k = d.slice(0, 7), on = (!r.da || k >= r.da) && (!r.a || k <= r.a);
     if (on) pac += num(r.q[id]) / (365/12);
-    if (d.endsWith('-01') && r.sb){
+    const sbReale = d.endsWith('-01') && D.snap[k] && D.snap[k].sb != null ? num(D.snap[k].sb) : null;   // quello scritto nei saldi vince sull'impostato
+    const sbG = sbReale != null ? sbReale : r.sb;
+    if (d.endsWith('-01') && sbG){
       const tot = Object.values(r.q).reduce((s,v) => s + num(v), 0), n2 = Object.keys(r.q).length || 1;
-      sb += r.sb * (tot > 0 ? num(r.q[id]) / tot : 1 / n2);
+      sb += sbG * (tot > 0 ? num(r.q[id]) / tot : 1 / n2);
     }
   }
   return {pac, sb};
@@ -404,7 +406,7 @@ function paintPerf(){
     for (let i = S.length - 1; i > 0 && per.length < 12; i--){ const r = rendimento(S[i-1], S[i]); per.push(`<div class="ev"><span>${esc(labData(S[i-1].d))} → ${esc(labData(S[i].d))}</span><b class="${r.tot.guad < 0 ? 'neg' : 'pos'}">${sg(r.tot.guad)} € · ${pctTxt2(r.tot.pct, 0)}</b></div>`); }
     h += `<div class="eventi">${per.join('')}</div>`;
   }
-  h += `<p class="note">Guadagno = saldo finale − saldo iniziale − PAC versato. Il saveback conta come guadagno (circa ${eur(R0.tot.sb)} € nel periodo). Versamenti extra non registrati risultano come guadagno.${D.rendOn ? ' Stima impostata: ' + fmtIn(num(D.rend)) + '%/anno.' : ''}</p>`;
+  h += `<p class="note">Guadagno = saldo finale − saldo iniziale − PAC versato. Il saveback conta come guadagno (${Object.keys(D.snap).some(k => D.snap[k].sb != null) ? '' : 'circa '}${eur(R0.tot.sb)} € nel periodo${Object.keys(D.snap).some(k => D.snap[k].sb != null) ? ', con i valori scritti nei saldi dove ci sono' : ', stimato dalle impostazioni'}). Versamenti extra non registrati risultano come guadagno.${D.rendOn ? ' Stima impostata: ' + fmtIn(num(D.rend)) + '%/anno.' : ''}</p>`;
   el.innerHTML = h;
 }
 
@@ -1121,7 +1123,7 @@ function ricalcolaChiusura(k){
   c.scarto = c.previsto - c.reale + corr + num(c.scartoParz);
   c.ordinario = Math.max(0, num(c.ritmo) + c.scarto*(365/12)/Math.max(1, num(c.gg) + num(c.ggParz)));
 }
-function salvaSnap(carta, parz){
+function salvaSnap(carta, parz, sb){
   uiOff = 0;
   const mese = meseCorr(), prev = shift(mese, -1), s = saldiOra();
   const sp = D.snap[prev];
@@ -1170,6 +1172,7 @@ function salvaSnap(carta, parz){
   if (vecchio.stip != null) D.snap[mese].stip = vecchio.stip;
   if (vecchio.buoniRic != null) D.snap[mese].buoniRic = vecchio.buoniRic;
   if (carta != null) D.snap[mese].carta = carta;
+  if (sb != null) D.snap[mese].sb = sb; else if (sb === undefined && vecchio.sb != null) D.snap[mese].sb = vecchio.sb;   // campo svuotato = cancellato
   registraSnapInv(mese, D.gStart);
   D.snap[mese].prevFine = previsioneMese(mese);
   salva();
@@ -1208,6 +1211,8 @@ function apriAggiornaSaldi(){
   const cartaPrev = num(D.ccm[pv]) + Math.abs(D.movs.filter(x => x.cc && x.m === pv && num(x.v) < 0).reduce((a,x) => a + num(x.v), 0));
   const campoCarta = D.cc ? `<label class="sr"><span>Speso con la carta a ${esc(labMese(pv))}<small>addebito il ${num(D.gCC)} · stimato ${eur(cartaPrev)} €</small></span>
       <input class="imp" inputmode="decimal" id="scCarta" value="${snMc.carta != null ? esc(fmtIn(snMc.carta)) : ''}" placeholder="vuoto = non lo so" autocomplete="off"></label>` : '';
+  const campoSb = D.conti.some(c => c.t === 'investito') ? `<label class="sr"><span>Saveback ricevuto a ${esc(labMese(mc))}<small>impostato ${eur(num(D.saveback))} € al mese</small></span>
+      <input class="imp" inputmode="decimal" id="scSb" value="${snMc.sb != null ? esc(fmtIn(snMc.sb)) : ''}" placeholder="vuoto = non lo so" autocomplete="off"></label>` : '';
   const gOggi = mc === meseOggi() ? new Date().getDate() : num(D.gStart);
   const righe = D.conti.map((c,i) => c.t === 'previdenza' ? '' : `<label class="sr"><span>${esc(c.n || 'Senza nome')}<small>${TIPI[c.t]}</small></span>
       <input class="imp" inputmode="decimal" data-sc="${i}" value="${esc(fmtIn(c.v))}" autocomplete="off"></label>`).join('');
@@ -1216,7 +1221,7 @@ function apriAggiornaSaldi(){
     body: `<p class="note" style="margin:0 0 8px">Scrivi i saldi di oggi, poi conferma.</p>
       <label class="sr"><span>Saldi al giorno<small>${esc(labMese(mc))}</small></span><input class="imp" inputmode="numeric" id="scG" value="${gOggi}" autocomplete="off"></label>
       ${righe || '<p class="vuoto">Nessun conto: aggiungine uno nella scheda Conti.</p>'}
-      ${campoCarta}`,
+      ${campoCarta}${campoSb}`,
     buttons: [{label:'Conferma saldi', cls:'primary', onClick: m => {
       const gNuovo = clamp(Math.round(num(m.querySelector('#scG').value)), 0, 31);
       let parz = null;
@@ -1229,7 +1234,8 @@ function apriAggiornaSaldi(){
       m.querySelectorAll('[data-sc]').forEach(inp => { const c = D.conti[+inp.dataset.sc]; if (c){ c.v = num(inp.value); c.dv = dSaldi; c.vRif = c.v; } });
       D.gStart = clamp(Math.round(num(m.querySelector('#scG').value)), 0, 31);
       const ic = m.querySelector('#scCarta');
-      salvaSnap(ic && String(ic.value).trim() !== '' ? Math.max(0, num(ic.value)) : null, parz);
+      const is = m.querySelector('#scSb');
+      salvaSnap(ic && String(ic.value).trim() !== '' ? Math.max(0, num(ic.value)) : null, parz, !is ? undefined : String(is.value).trim() !== '' ? Math.max(0, num(is.value)) : null);
     }}]
   });
 }
