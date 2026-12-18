@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.40.0';
+const APP_VERSION = '1.40.1';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -155,14 +155,14 @@ const LESSICO = {
     vOk:'La riserva resta intatta', vCarta:'La carta copre', vA1:'Alert 1', vA2:'Alert 2', vBust:'Vai sotto zero',
     bT:'Aggiorna i saldi di', bP:'Scrivi quanto hai sui conti oggi. Da qui calcolo quanto hai speso davvero il mese scorso e correggo il ritmo.',
     bBtn:'Aggiorna saldi', sOk:'Salvato', sSave:'Salvo…', tSaldi:'Saldi confermati', bSpesa:'− Spesa di oggi', nuova:'Nuova voce: scrivi descrizione e importo', seiQui:'sei qui',
-    bPrev:'Previsione', bCons:'Consuntivo'
+    bPrev:'Previsione', bCons:'Consuntivo', nonSo:'non lo so'
   },
   claudio: {
     hAnd:'Come va, mese per mese', hMese:'Uno sguardo dentro il mese', hInv:'I tuoi investimenti',
     kOp:'Disponibile oggi', kRis:'Riserva', kMin:'Il fine mese più stretto',
     vOk:'Bene: la riserva resta intatta', vCarta:'La carta, con calma, copre', vA1:'Un punto da guardare', vA2:'Un punto delicato', vBust:'Qui si va sotto zero',
     bT:'Un momento per i saldi di', bP:"Dimmi quanto c'è sui conti oggi: lo confronto con quello che avevo previsto e aggiusto il ritmo, senza fretta.",
-    bBtn:'Aggiorniamo i saldi', sOk:'Al sicuro', tSaldi:'Fatto: saldi aggiornati'
+    bBtn:'Aggiorniamo i saldi', sOk:'Al sicuro', tSaldi:'Fatto: saldi aggiornati', nonSo:'ancora non so'
   },
   razionale: {
     titolo:'Il Patrimonio', tAnd:'Il Corso', tMesi:'Le Lune', tMov:'I Flussi', tConti:'Gli Erari', tAltro:"L'Oltre",
@@ -171,14 +171,14 @@ const LESSICO = {
     vOk:'Il tesoro serbato permane intatto, saldo come travertino', vCarta:'Il credito sorregge', vA1:'Primo presagio', vA2:'Secondo presagio', vBust:'Precipiti oltre lo zero',
     bT:'Rendi conto degli erari di', bP:'Scolpisci i saldi del giorno: misurerò il vero dispendio della luna trascorsa e ne correggerò il passo.',
     bBtn:'Scolpisci i saldi', sOk:'Inciso', sSave:'Incido…', tSaldi:'Saldi scolpiti nella pietra', bSpesa:'− Dispendio odierno', nuova:'Nuovo dispendio: nominalo e pesalo', seiQui:'voi siete qui',
-    bPrev:'Gli auspici', bCons:'Gli annali'
+    bPrev:'Gli auspici', bCons:'Gli annali', nonSo:'ignoto'
   },
   zohran: {
     tAnd:'Trend', hAnd:'Il trend', hMese:'Zoom sul mese', hInv:'Investimenti, stonks',
     kOp:'Cash ora', kRis:'Riserva', kMin:'Il mese più tirato',
     vOk:'Riserva intatta, tutto sotto controllo', vCarta:'La carta ti para', vA1:'Occhio', vA2:'Red flag', vBust:'Sotto zero, non ci siamo',
     bT:'Check dei saldi di', bP:'Due minuti: metti i saldi di oggi e ricalibro il ritmo. Facile.',
-    tSaldi:'Saldi aggiornati, top', bCons:'Recap'
+    tSaldi:'Saldi aggiornati, top', bCons:'Recap', nonSo:'boh'
   },
   donald: {
     tAnd:'Numeri', tMov:'Deals',
@@ -186,7 +186,7 @@ const LESSICO = {
     kOp:'Liquidità', kRis:"Riserva d'oro", kMin:'Il mese più duro',
     vOk:'Riserva intatta. Gestione perfetta, la migliore', vCarta:'La carta copre, grande deal:', vA1:'Problema', vA2:'Problema serio', vBust:'Disastro totale, sotto zero',
     bT:'Tempo di contare i soldi di', bP:'Saldi di oggi, subito. Numeri veri: nessuno li conta meglio.',
-    bBtn:'Contiamo i soldi', sOk:'Salvato. Perfetto', tSaldi:'Saldi confermati. Tremendo.', bPrev:'Previsioni', bCons:'I record'
+    bBtn:'Contiamo i soldi', sOk:'Salvato. Perfetto', tSaldi:'Saldi confermati. Tremendo.', bPrev:'Previsioni', bCons:'I record', nonSo:'nessuno lo sa'
   }
 };
 /* temi soldi */
@@ -199,7 +199,7 @@ LESSICO.dollaro = {
   vOk:'Riserva in cassaforte', vCarta:'Il credito copre', vA1:'Attenzione', vA2:'Allarme', vBust:'In rosso',
   bT:'Conta dei saldi di', bP:'Contante alla mano: scrivi i saldi di oggi e rivaluto il ritmo di spesa.',
   bBtn:'Conta i saldi', sOk:'Vidimato', sSave:'Vidimo…', tSaldi:'Saldi vidimati', bSpesa:'− Uscita di cassa',
-  nuova:'Nuova uscita: causale e importo', seiQui:'sei qui', bPrev:'Previsione', bCons:'Libro mastro'
+  nuova:'Nuova uscita: causale e importo', seiQui:'sei qui', bPrev:'Previsione', bCons:'Libro mastro', nonSo:'non pervenuto'
 };
 LESSICO.euro = {
   titolo:'Patrimonio', tAnd:'Proiezione', tMesi:'Periodi', tMov:'Flussi', tConti:'Attivi', tAltro:'Impostazioni',
@@ -208,7 +208,7 @@ LESSICO.euro = {
   vOk:'Riserva integra, stabilità garantita', vCarta:'Linea di credito attiva:', vA1:'Allerta di primo livello', vA2:'Allerta di secondo livello', vBust:'Saldo negativo: serve un intervento',
   bT:'Verifica dei saldi di', bP:'Comunica i saldi di oggi: aggiorno le proiezioni e ricalibro il ritmo di spesa.',
   bBtn:'Comunica i saldi', sOk:'Acquisito', sSave:'Acquisisco…', tSaldi:'Saldi acquisiti', bSpesa:'− Spesa odierna',
-  nuova:'Nuova spesa: descrizione e importo', seiQui:'oggi', bPrev:'Proiezione', bCons:'Rendiconto'
+  nuova:'Nuova spesa: descrizione e importo', seiQui:'oggi', bPrev:'Proiezione', bCons:'Rendiconto', nonSo:'n.d.'
 };
 
 function T(k){ const t = TEMI[D.tema]; const l = LESSICO[(t && t.lex) || D.tema]; return (l && l[k]) || LESSICO.base[k] || k; }
@@ -1210,9 +1210,9 @@ function apriAggiornaSaldi(){
   const mc = meseCorr(), pv = shift(mc, -1), snMc = D.snap[mc] || {};
   const cartaPrev = num(D.ccm[pv]) + Math.abs(D.movs.filter(x => x.cc && x.m === pv && num(x.v) < 0).reduce((a,x) => a + num(x.v), 0));
   const campoCarta = D.cc ? `<label class="sr"><span>Speso con la carta a ${esc(labMese(pv))}<small>addebito il ${num(D.gCC)} · stimato ${eur(cartaPrev)} €</small></span>
-      <input class="imp" inputmode="decimal" id="scCarta" value="${snMc.carta != null ? esc(fmtIn(snMc.carta)) : ''}" placeholder="vuoto = non lo so" autocomplete="off"></label>` : '';
+      <input class="imp" inputmode="decimal" id="scCarta" value="${snMc.carta != null ? esc(fmtIn(snMc.carta)) : ''}" placeholder="${esc(T('nonSo'))}" autocomplete="off"></label>` : '';
   const campoSb = D.conti.some(c => c.t === 'investito') ? `<label class="sr"><span>Saveback ricevuto a ${esc(labMese(mc))}<small>impostato ${eur(num(D.saveback))} € al mese</small></span>
-      <input class="imp" inputmode="decimal" id="scSb" value="${snMc.sb != null ? esc(fmtIn(snMc.sb)) : ''}" placeholder="vuoto = non lo so" autocomplete="off"></label>` : '';
+      <input class="imp" inputmode="decimal" id="scSb" value="${snMc.sb != null ? esc(fmtIn(snMc.sb)) : ''}" placeholder="${esc(T('nonSo'))}" autocomplete="off"></label>` : '';
   const gOggi = mc === meseOggi() ? new Date().getDate() : num(D.gStart);
   const righe = D.conti.map((c,i) => c.t === 'previdenza' ? '' : `<label class="sr"><span>${esc(c.n || 'Senza nome')}<small>${TIPI[c.t]}</small></span>
       <input class="imp" inputmode="decimal" data-sc="${i}" value="${esc(fmtIn(c.v))}" autocomplete="off"></label>`).join('');
