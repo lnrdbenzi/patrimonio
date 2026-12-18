@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.38.1';
+const APP_VERSION = '1.39.0';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -150,7 +150,7 @@ const TEMI = {
 const LESSICO = {
   base: {
     titolo:'Patrimonio', tAnd:'Andamento', tMesi:'Mesi', tMov:'Movimenti', tConti:'Conti', tAltro:'Altro',
-    hAnd:'Andamento mensile', hMese:'Dentro il mese', hInv:'Investimenti', subFine:'Saldi a fine mese',
+    hAnd:'Andamento mensile', hMese:'Dentro il mese', hInv:'Investimenti', subFine:'Saldi a fine mese', subGiorno:'Saldo giorno per giorno',
     kOp:'Operativo oggi', kRis:'Riserva oggi', kMin:'Fine mese più bassa', kRisA:'Riserva a',
     vOk:'La riserva resta intatta', vCarta:'La carta copre', vA1:'Alert 1', vA2:'Alert 2', vBust:'Vai sotto zero',
     bT:'Aggiorna i saldi di', bP:'Scrivi quanto hai sui conti oggi. Da qui calcolo quanto hai speso davvero il mese scorso e correggo il ritmo.',

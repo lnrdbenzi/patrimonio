@@ -913,11 +913,11 @@ html[data-densita="compatto"]:is([data-tema="zohran"],[data-tema="zohran-chiaro"
   html[data-densita="compatto"] .tabbar button, html[data-densita="compatto"][data-tema] .tabbar button{min-height:50px}
   /* numeri e verdetto affiancati sulla stessa riga */
   html[data-densita="compatto"] #tab-andamento.on{gap:10px 18px}
-  html[data-densita="compatto"] #tab-andamento > #kpis{grid-column:1;grid-row:2;align-self:center}
-  html[data-densita="compatto"] #tab-andamento > #verdetto{grid-column:2;grid-row:2;align-self:center;margin:0!important}
-  html[data-densita="compatto"] #tab-andamento > .c-trend{grid-row:3}
-  html[data-densita="compatto"] #tab-andamento > .c-mese{grid-row:3}
-  html[data-densita="compatto"] #tab-andamento > .c-inv{grid-row:4}
+  #tab-andamento > #kpis{grid-column:1;grid-row:2;align-self:center}
+  #tab-andamento > #verdetto{grid-column:2;grid-row:2;align-self:center;margin:0!important}
+  #tab-andamento > .c-trend{grid-row:3}
+  #tab-andamento > .c-mese{grid-row:3}
+  #tab-andamento > .c-inv{grid-row:4}
   html[data-densita="compatto"] #mesi{gap:8px 14px;grid-template-columns:repeat(auto-fill,minmax(340px,1fr))}
   html[data-densita="compatto"] #tab-movimenti.on{gap:8px 18px}
   html[data-densita="compatto"] #conti{gap:0 18px}
@@ -1068,3 +1068,16 @@ html[data-tema="euro"] #tab-movimenti .item:first-child{border-top:0}
 html[data-tema="euro"] #tab-movimenti .item :is(.r2,.r3){margin-top:0;gap:8px}
 html[data-tema="euro"] #tab-movimenti .item :is(input,select){padding-top:3px;padding-bottom:3px;min-height:38px}
 html[data-tema="euro"] #tab-movimenti .item :is(.chip,.x,.ico){min-height:34px}
+
+/* ======================= Andamento su PC: le due colonne in squadra ======================= */
+.c-mese > .cw{margin-top:8px}
+@media (min-width:1024px){
+  #tab-andamento > .c-trend > .card-h, #tab-andamento > .c-mese > .card-h{align-items:flex-start;margin-bottom:6px}
+  #tab-andamento > .c-trend > .nav{height:38px;margin:0 0 8px}
+  #tab-andamento > .c-mese > select{height:38px;min-height:38px;margin:0 0 8px}
+  #tab-andamento > .c-mese > .cw{margin-top:0}
+  #tab-andamento > :is(.c-trend,.c-mese) > .legend:first-of-type{margin-top:8px}
+  #tab-andamento > #kpis{align-self:stretch}
+  #tab-andamento > #verdetto{align-self:stretch;display:flex;flex-direction:column;justify-content:center}
+}
+@media (min-width:1024px) and (max-width:1279px){ #tab-andamento .kpis{grid-template-columns:repeat(2,minmax(0,1fr))} }
