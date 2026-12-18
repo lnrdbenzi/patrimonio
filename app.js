@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.40.1';
+const APP_VERSION = '1.41.0';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -1123,6 +1123,32 @@ function ricalcolaChiusura(k){
   c.scarto = c.previsto - c.reale + corr + num(c.scartoParz);
   c.ordinario = Math.max(0, num(c.ritmo) + c.scarto*(365/12)/Math.max(1, num(c.gg) + num(c.ggParz)));
 }
+// il punto del mese chiuso: previsto contro reale, carta, riserva, investimenti
+function puntoMese(k, mese){
+  const c = D.chiusure[k], sp = D.snap[k] || {}, sn = D.snap[mese] || {};
+  if (!c || c.previsto == null) return '';
+  const cassa = num(c.previsto) - num(c.reale) + num(c.scartoParz);          // scarto visto sui conti
+  const corr = c.carta != null ? (num(c.carta) - num(c.ccOutK)) - num(c.cartaPian) : 0;   // scarto della carta, ancora da addebitare
+  const tot = cassa + corr;
+  const parte = (v, cosa) => Math.abs(v) < 1 ? null : eur(Math.abs(v)) + ' € ' + (v > 0 ? 'in più' : 'in meno') + ' ' + cosa;
+  const r = [];
+  const esito = v => Math.abs(v) < 1 ? 'in linea col previsto' : eur(Math.abs(v)) + ' € ' + (v > 0 ? 'oltre il previsto' : 'avanzati');
+  r.push(`Previsto ${eur(num(c.reale) + cassa)} €, arrivato a ${eur(num(c.reale))} €: <b>${esito(cassa)}</b>.`);
+  if (c.carta != null){
+    r.push(`Carta: estratto ${eur(num(c.carta))} €, previsti ${eur(num(c.cartaPian) + num(c.ccOutK))} €: ${parte(corr, '') ? eur(Math.abs(corr)) + ' € ' + (corr > 0 ? 'in più' : 'in meno') : 'come previsto'}.`);
+    if (Math.abs(corr) >= 1) r.push(`In tutto, carta compresa: <b>${esito(tot)}</b>.`);
+  }
+  if (sp.ris != null && sn.ris != null){
+    const giu = num(sp.ris) - num(sn.ris);
+    r.push(giu >= 1 ? `Riserva: toccata per <b>${eur(giu)} €</b>.` : 'Riserva: non toccata.');
+  }
+  const S = D.snapInv;
+  if (S.length > 1 && S[S.length - 2].d.slice(0, 7) === k){
+    const g = rendimento(S[S.length - 2], S[S.length - 1]).tot.guad;
+    r.push(`Investimenti: ${g >= 0 ? '+' : '−'}${eur(Math.abs(g))} € sul mese${sn.sb != null ? ', saveback arrivato ' + num(sn.sb).toFixed(2).replace('.', ',') + ' € (previsti ' + eur(num(D.saveback)) + ' €)' : ''}.`);
+  }
+  return `<div class="punto">${r.map(x => `<p>${x}</p>`).join('')}</div>`;
+}
 function salvaSnap(carta, parz, sb){
   uiOff = 0;
   const mese = meseCorr(), prev = shift(mese, -1), s = saldiOra();
@@ -1180,17 +1206,26 @@ function salvaSnap(carta, parz, sb){
   if (!chiuso && msgParz){ toast(msgParz); return; }
   if (!chiuso){ toast(ricalcolato ? labMese(prev) + ' ricalcolato con la carta: spesa ordinaria ' + eur(D.chiusure[prev].ordinario) + ' €/mese' : T('tSaldi')); return; }
   const ord = D.chiusure[chiuso].ordinario;
-  if (!D.autoRitmo){ toast(labMese(chiuso) + ' chiuso: spesa ordinaria ' + eur(ord) + ' €/mese'); return; }
+  const punto = puntoMese(chiuso, mese);
+  if (!D.autoRitmo){
+    toast(labMese(chiuso) + ' chiuso: spesa ordinaria ' + eur(ord) + ' €/mese');
+    if (punto) modal({title: labMese(chiuso) + ' chiuso', body: punto, buttons:[{label:'Ok', cls:'primary'}]});
+    return;
+  }
   // ritmo: mediana degli ultimi mesi chiusi, da confermare
   const ks = Object.keys(D.chiusure).sort().slice(-clamp(num(D.mediaMesi)||3, 1, 12));
   const proposta = Math.round(mediana(ks.map(k => num(D.chiusure[k].ordinario))));
   const attuale = Math.round(num(D.outMens));
   D.chiusure[chiuso].proposta = proposta; salva();
-  if (Math.abs(proposta - attuale) < 1){ toast(labMese(chiuso) + ' chiuso: il ritmo resta ' + eur(attuale) + ' €/mese'); return; }
+  if (Math.abs(proposta - attuale) < 1){
+    toast(labMese(chiuso) + ' chiuso: il ritmo resta ' + eur(attuale) + ' €/mese');
+    if (punto) modal({title: labMese(chiuso) + ' chiuso', body: punto + `<p>Il ritmo resta <b>${eur(attuale)} €/mese</b>.</p>`, buttons:[{label:'Ok', cls:'primary'}]});
+    return;
+  }
   const dettaglio = ks.map(k => `<div class="ev"><span>${esc(labMese(k))}</span><b>${eur(D.chiusure[k].ordinario)} €</b></div>`).join('');
   modal({
     title: labMese(chiuso) + ' chiuso',
-    body: `<p>Dai saldi risulta una spesa ordinaria di <b>${eur(ord)} €/mese</b>.</p>
+    body: punto + `<p>Dai saldi risulta una spesa ordinaria di <b>${eur(ord)} €/mese</b>.</p>
       <p>Propongo di passare <b>"Altre spese" da ${eur(attuale)} a ${eur(proposta)} €/mese</b>: è la mediana ${ks.length > 1 ? 'degli ultimi ' + ks.length + ' mesi chiusi' : "dell'unico mese chiuso"}.</p>
       ${ks.length > 1 ? `<div class="eventi">${dettaglio}</div>` : ''}`,
     buttons: [

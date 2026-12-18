@@ -1081,3 +1081,7 @@ html[data-tema="euro"] #tab-movimenti .item :is(.chip,.x,.ico){min-height:34px}
   #tab-andamento > #verdetto{align-self:stretch;display:flex;flex-direction:column;justify-content:center}
 }
 @media (min-width:1024px) and (max-width:1279px){ #tab-andamento .kpis{grid-template-columns:repeat(2,minmax(0,1fr))} }
+
+/* punto del mese alla chiusura */
+.punto{margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--line)}
+.punto p{margin:0 0 5px;line-height:1.4}
