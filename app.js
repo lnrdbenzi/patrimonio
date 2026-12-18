@@ -1,7 +1,7 @@
 'use strict';
 /* Patrimonio — proiezione di conti, spese e riserva. */
 
-const APP_VERSION = '1.41.0';
+const APP_VERSION = '1.42.0';
 const CACHE_KEY = 'patrimonio_app_v1';
 const LOCAL_FLAG = 'patrimonio_solo_locale';
 const LOCAL_BACKUP = 'patrimonio_backup_locale';
@@ -83,7 +83,7 @@ const DEFAULT = {
   rolling:true, nVista:12, start:'', end:'',
   autoRitmo:true, mediaMesi:3,
   gStart:1, ccm:{}, snap:{}, chiusure:{}, parziali:{}, snapInv:[], pacStoria:[], scost:[],
-  rics:[], movs:[],
+  rics:[], movs:[], autoNo:[], m13:true, m13m:12, m13g:15, m14:true, m14m:6, m14g:27,
   tema:'scuro', rendOn:false, rend:4, saveback:11, invVista:'conti'
 };
 
@@ -106,6 +106,10 @@ function normalizza(o){
     return x;
   });
   d.saveback = Math.max(0, num(d.saveback));
+  d.autoNo = Array.isArray(d.autoNo) ? d.autoNo.filter(x => /^1[34]:\d{4}$/.test(x)) : [];
+  d.m13 = d.m13 !== false; d.m14 = d.m14 !== false;
+  d.m13m = clamp(Math.round(num(d.m13m)) || 12, 1, 12); d.m13g = clamp(Math.round(num(d.m13g)) || 15, 1, 31);
+  d.m14m = clamp(Math.round(num(d.m14m)) || 6, 1, 12);  d.m14g = clamp(Math.round(num(d.m14g)) || 27, 1, 31);
   d.invVista = d.invVista === 'totale' ? 'totale' : 'conti';
   d.rics = d.rics.filter(r => r && typeof r === 'object').map(r => ({
     n:String(r.n ?? ''), g:clamp(num(r.g)||1, 1, 31), v:num(r.v),
@@ -113,6 +117,8 @@ function normalizza(o){
   d.movs = d.movs.filter(m => m && typeof m === 'object').map(m => {
     const x = {n:String(m.n ?? ''), m:okMese(m.m) ? m.m : meseOggi(), v:num(m.v), g:clamp(num(m.g)||15, 1, 31), cc:!!m.cc};
     if (m.s === -1 || m.s === 1) x.s = m.s;
+    if (m.auto === '13' || m.auto === '14') x.auto = m.auto;
+    if (m.man) x.man = true;
     return x;
   });
   for (const k of ['inMens','outMens','savMens','plafCC','soglia','gCC','gStip','gStart','nVista','mediaMesi']) d[k] = num(d[k]);
@@ -833,6 +839,7 @@ function dimGrafico(el){
    Disegno
    ========================================================= */
 function paint(){
+  if (syncMensilita()){ salva(); if (typeof renderMovs === 'function' && $('#movs')) renderMovs(); }
   const R = calcola();
   paintChiusura();
   paintKpi(R);
@@ -1123,6 +1130,39 @@ function ricalcolaChiusura(k){
   c.scarto = c.previsto - c.reale + corr + num(c.scartoParz);
   c.ordinario = Math.max(0, num(c.ritmo) + c.scarto*(365/12)/Math.max(1, num(c.gg) + num(c.ggParz)));
 }
+// 13ª e 14ª: una tantum automatiche, 80% della media degli stipendi dei 12 mesi prima (quelli scritti in app, la base per i mesi futuri)
+function stipDi(k){ const s = D.snap[k]; if (s && s.stip != null) return num(s.stip); return k >= meseCorr() ? num(D.inMens) : 0; }
+function valoreMensilita(k){ let t = 0; for (let i = 0; i < 12; i++) t += stipDi(shift(k, -i)); return Math.round(0.8 * t / 12); }
+function syncMensilita(){
+  let cambiato = false;
+  const mc = meseCorr(), fin = fine(), y0 = +mc.slice(0, 4), yF = +fin.slice(0, 4);
+  for (const [tipo, nome] of [['13','13ª'], ['14','14ª']]){
+    const on = D['m' + tipo] && num(D.inMens) > 0, mm = String(D['m' + tipo + 'm']).padStart(2, '0'), g = D['m' + tipo + 'g'];
+    // voci automatiche future non toccate a mano: spente → via, mese o giorno cambiati → le sposto
+    for (let i = D.movs.length - 1; i >= 0; i--){
+      const m = D.movs[i];
+      if (m.auto !== tipo || m.man || m.m <= mc) continue;
+      if (!on){ D.movs.splice(i, 1); cambiato = true; continue; }
+      const k = m.m.slice(0, 4) + '-' + mm;
+      if (m.m !== k || m.g !== g){ m.m = k; m.g = g; cambiato = true; }
+    }
+    if (!on) continue;
+    for (let y = y0; y <= yF; y++){
+      const k = y + '-' + mm;
+      if (k <= mc || k > fin || D.autoNo.includes(tipo + ':' + y)) continue;
+      const ex = D.movs.find(m => m.auto === tipo && m.m.slice(0, 4) === String(y));
+      if (!ex){
+        const re = tipo === '13' ? /13|tredic/i : /14|quattord/i;   // già scritta a mano quell'anno: vince quella
+        if (D.movs.some(m => m.m.slice(0, 4) === String(y) && num(m.v) > 0 && !m.auto && re.test(m.n))) continue;
+        D.movs.push({n:nome, m:k, g, v:valoreMensilita(k), cc:false, s:1, auto:tipo}); cambiato = true;
+      } else if (!ex.man){
+        const v = valoreMensilita(ex.m);
+        if (Math.abs(num(ex.v) - v) >= 1){ ex.v = v; cambiato = true; }
+      }
+    }
+  }
+  return cambiato;
+}
 // il punto del mese chiuso: previsto contro reale, carta, riserva, investimenti
 function puntoMese(k, mese){
   const c = D.chiusure[k], sp = D.snap[k] || {}, sn = D.snap[mese] || {};
@@ -1138,6 +1178,16 @@ function puntoMese(k, mese){
     r.push(`Carta: estratto ${eur(num(c.carta))} €, previsti ${eur(num(c.cartaPian) + num(c.ccOutK))} €: ${parte(corr, '') ? eur(Math.abs(corr)) + ' € ' + (corr > 0 ? 'in più' : 'in meno') : 'come previsto'}.`);
     if (Math.abs(corr) >= 1) r.push(`In tutto, carta compresa: <b>${esito(tot)}</b>.`);
   }
+  const stipK = sp.stip != null ? num(sp.stip) : null;
+  const pos = D.movs.filter(m => m.m === k && num(m.v) > 0);
+  const mens = pos.filter(m => m.auto || /13|14|tredic|quattord/i.test(m.n)), ex = pos.filter(m => !mens.includes(m));
+  const stipU = stipK != null ? stipK : num(sp.outMens != null && sp.inMens != null ? sp.inMens : D.inMens);
+  const ent = ['stipendio ' + eur(stipU) + ' €' + (stipK != null ? '' : ' (previsto, non segnato)')]
+    .concat(mens.map(m => (m.n || 'mensilità') + ' ' + eur(num(m.v)) + ' €'))
+    .concat(ex.length ? ['extra ' + eur(ex.reduce((t,m) => t + num(m.v), 0)) + ' € (' + ex.length + (ex.length === 1 ? ' voce)' : ' voci)')] : [])
+    .concat(num(c.buoniRic) > 0 ? ['buoni ' + eur(num(c.buoniRic)) + ' €'] : []);
+  const totE = stipU + pos.reduce((t,m) => t + num(m.v), 0) + num(c.buoniRic);
+  r.push(`Entrate: ${ent.join(', ')}. Totale ${eur(totE)} €.`);
   if (sp.ris != null && sn.ris != null){
     const giu = num(sp.ris) - num(sn.ris);
     r.push(giu >= 1 ? `Riserva: toccata per <b>${eur(giu)} €</b>.` : 'Riserva: non toccata.');
@@ -1282,9 +1332,22 @@ function salvaStip(){
   const mc = meseCorr(); D.snap[mc] = D.snap[mc] || {};
   D.snap[mc].stip = v;
   const b = $('#buoniMese'); if (b && String(b.value).trim() !== '') D.snap[mc].buoniRic = Math.max(0, num(b.value));
-  D.inMens = v;
+  // il bonifico vale per questo mese; le entrate dei mesi futuri cambiano solo col tuo sì
+  const base = Math.round(num(D.inMens)), diff = v - base;
+  const ks = Object.keys(D.snap).filter(k => k <= mc && D.snap[k].stip != null).sort().slice(-3);
+  const media = Math.round(ks.reduce((t,k) => t + num(D.snap[k].stip), 0) / ks.length);
+  const bPrima = Object.keys(D.snap).filter(k => k < mc && D.snap[k].buoniRic != null).sort().map(k => D.snap[k].buoniRic).pop();
+  const r = [`Arrivati ${eur(v)} €, previsti ${eur(base)} €: <b>${Math.abs(diff) < 1 ? 'come previsto' : eur(Math.abs(diff)) + ' € ' + (diff > 0 ? 'in più' : 'in meno') + ', il fine mese ' + (diff > 0 ? 'sale' : 'scende') + ' di ' + eur(Math.abs(diff)) + ' €'}</b>.`];
+  if (D.snap[mc].buoniRic != null) r.push(`Buoni ${eur(D.snap[mc].buoniRic)} €${bPrima != null ? ', il mese scorso ' + eur(bPrima) + ' €' : ''}.`);
+  if (ks.length > 1) r.push(`Media degli ultimi ${ks.length} stipendi: ${eur(media)} €.`);
   salva(); renderAll();
-  toast('Entrate aggiornate: ' + eur(v) + ' €' + (D.snap[mc].buoniRic != null ? ' + buoni ' + eur(D.snap[mc].buoniRic) + ' €' : ''));
+  const chiedi = Math.abs(media - base) >= 1;
+  if (chiedi) r.push(`Aggiorno le entrate dei mesi futuri da ${eur(base)} a <b>${eur(media)} €</b>?`);
+  modal({title:'Stipendio di ' + labMese(mc), body:`<div class="punto">${r.map(x => `<p>${x}</p>`).join('')}</div>`,
+    buttons: chiedi ? [
+      {label:'Sì, ' + eur(media) + ' €', cls:'primary', onClick: () => { D.inMens = media; salva(); renderAll(); toast('Entrate aggiornate: ' + eur(media) + ' €/mese'); }},
+      {label:'No, tengo ' + eur(base) + ' €'}
+    ] : [{label:'Ok', cls:'primary'}]});
 }
 function rinviaStip(){
   const mc = meseCorr(); D.snap[mc] = D.snap[mc] || {};
@@ -1420,7 +1483,7 @@ function renderMovs(){
         <button class="chip ${m.cc ? 'on' : ''}" data-act="cc" data-i="${i}" aria-pressed="${m.cc}">Carta</button>
         <button class="ico" data-act="dupMov" data-i="${i}" aria-label="Copia al mese dopo">⧉</button>
         <button class="x" data-act="delMov" data-i="${i}" aria-label="Elimina">×</button>
-      </div></div>`;
+      </div>${m.auto ? `<p class="auto-n">${m.man ? 'Modificata a mano: resta così' : 'Calcolata: 80% della media degli stipendi, si aggiorna da sola'}</p>` : ''}</div>`;
   });
   $('#movs').innerHTML = h || `<p class="vuoto">${filtro ? 'Nessun movimento a ' + esc(labMese(filtro)) : 'Nessun movimento'}</p>`;
 }
@@ -1436,7 +1499,7 @@ function renderScenario(){
   $$('[data-k]').forEach(el => {
     if (el === att) return;
     const k = el.dataset.k;
-    el.value = (k === 'gStart' || k === 'gCC' || k === 'gStip' || k === 'nVista' || k === 'mediaMesi') ? String(num(D[k])) : fmtIn(D[k]);
+    el.value = (k === 'gStart' || k === 'gCC' || k === 'gStip' || k === 'nVista' || k === 'mediaMesi' || /^m1[34][mg]$/.test(k)) ? String(num(D[k])) : fmtIn(D[k]);
   });
   $$('[data-sw]').forEach(el => { el.checked = !!D[el.dataset.sw]; });
   $$('[data-km]').forEach(el => {
@@ -1864,8 +1927,10 @@ function scorri(n){
 function elimina(arr, i, rerender, cosa){
   const tolto = D[arr].splice(i, 1)[0];
   if (!tolto) return;
+  const kNo = arr === 'movs' && tolto.auto ? tolto.auto + ':' + tolto.m.slice(0, 4) : null;
+  if (kNo && !D.autoNo.includes(kNo)) D.autoNo.push(kNo);
   salva(); rerender(); paint();
-  toast(cosa || 'Eliminato', {label:'Annulla', fn:() => { D[arr].splice(i, 0, tolto); salva(); rerender(); paint(); }});
+  toast(cosa || 'Eliminato', {label:'Annulla', fn:() => { D[arr].splice(i, 0, tolto); if (kNo) D.autoNo = D.autoNo.filter(x => x !== kNo); salva(); rerender(); paint(); }});
 }
 
 document.addEventListener('click', e => {
@@ -1927,7 +1992,7 @@ document.addEventListener('click', e => {
     }
     case 'segno': {
       const m = D.movs[i]; if (!m) break;
-      const s = -segno(m); m.s = s; m.v = s * Math.abs(num(m.v));
+      const s = -segno(m); m.s = s; m.v = s * Math.abs(num(m.v)); if (m.auto) m.man = true;
       salva(); renderMovs(); paint();
       break;
     }
@@ -2005,6 +2070,8 @@ document.addEventListener('input', e => {
     if (k === 'nVista') v = clamp(Math.round(v) || 12, 2, 48);
     if (k === 'mediaMesi') v = clamp(Math.round(v) || 3, 1, 12);
     if (k === 'rend') v = clamp(v, -50, 50);
+    if (k === 'm13m' || k === 'm14m') v = clamp(Math.round(v) || 1, 1, 12);
+    if (k === 'm13g' || k === 'm14g') v = clamp(Math.round(v) || 1, 1, 31);
     D[k] = v;
     if ((k === 'savMens' || k === 'saveback') && D.snapInv.length) registraPac();
     salva(); paint();
@@ -2032,7 +2099,7 @@ document.addEventListener('input', e => {
   if (t.dataset.mov !== undefined){
     const m = D.movs[+t.dataset.mov]; if (!m) return;
     if (t.dataset.f === 'n') m.n = t.value;
-    else if (t.dataset.f === 'v'){ const s = segno(m); m.v = s * Math.abs(num(t.value)); m.s = s; }
+    else if (t.dataset.f === 'v'){ const s = segno(m); m.v = s * Math.abs(num(t.value)); m.s = s; if (m.auto) m.man = true; }
     else if (t.dataset.f === 'g') m.g = clamp(Math.round(num(t.value)) || 15, 1, 31);
     else return;
     salva(); paint(); return;
@@ -2097,7 +2164,7 @@ document.addEventListener('change', e => {
   }
   if (t.dataset.mov !== undefined && t.dataset.f === 'm'){
     const m = D.movs[+t.dataset.mov]; if (!m) return;
-    m.m = t.value; salva(); renderMovs(); paint();
+    m.m = t.value; if (m.auto) m.man = true; salva(); renderMovs(); paint();
     if (filtro && m.m !== filtro) toast('Spostata a ' + labMese(m.m), {label:'Mostra', fn:() => { filtro = m.m; renderMovs(); }});
     return;
   }
